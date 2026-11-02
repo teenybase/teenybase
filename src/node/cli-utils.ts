@@ -1950,7 +1950,7 @@ export async function migrateAndDeploy(c: CliContext, clean: boolean, doMigrate:
                                 const existingApiRoute = await c.getApiRoute(true)
                                 // A saved workers.dev URL the deploy no longer reports is dead (workers_dev turned off, or the
                                 // worker renamed): replace it. Other saved addresses may be zone routes, which deploy output doesn't list.
-                                const deadWorkersDev = !!existingApiRoute && /\.workers\.dev\/?$/i.test(existingApiRoute) && !addresses.includes(existingApiRoute.replace(/\/$/, ''))
+                                const deadWorkersDev = addresses.length > 0 && !!existingApiRoute && /\.workers\.dev\/?$/i.test(existingApiRoute) && !addresses.includes(existingApiRoute.replace(/\/$/, ''))
                                 if ((!existingApiRoute || deadWorkersDev) && reportedRoute) {
                                     c.setApiRoute(reportedRoute!)
                                     c.logger.info(`Saved ${apiRouteKey}=${reportedRoute} to ${projectConfigFile}${deadWorkersDev ? ` (replaced ${existingApiRoute}, which this deploy no longer serves)` : ''}. Commit this file to version control.`)
