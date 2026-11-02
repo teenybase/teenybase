@@ -1,5 +1,5 @@
-import {beforeAll, describe, expect, it} from 'vitest'
-import {execFileSync, spawnSync} from 'node:child_process'
+import {describe, expect, it} from 'vitest'
+import {spawnSync} from 'node:child_process'
 import path from 'node:path'
 
 import {fileURLToPath} from 'node:url'
@@ -20,14 +20,6 @@ function runTeeny(args: string[]) {
 }
 
 describe('CLI utility commands', () => {
-    beforeAll(() => {
-        execFileSync('npm', ['run', 'js-node'], {
-            cwd: repoRoot,
-            env: baseEnv,
-            stdio: 'pipe',
-        })
-    })
-
     it('lists docs and skills in top-level help output', () => {
         const res = runTeeny(['--help'])
         expect(res.status).toBe(0)

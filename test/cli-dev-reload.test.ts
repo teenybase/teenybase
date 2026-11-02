@@ -14,7 +14,7 @@
  * wrangler child before teeny exits, instead of orphaning it.
  */
 import {afterAll, beforeAll, describe, expect, it} from 'vitest'
-import {execFileSync, spawn, spawnSync, type ChildProcess} from 'node:child_process'
+import {spawn, spawnSync, type ChildProcess} from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -114,7 +114,9 @@ async function startDev() {
     devProcess = spawn(process.execPath, [teenyBin, 'dev'], {cwd: projectDir, env: env(), stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32'})
     devProcess.stdout!.on('data', d => { devLog += d })
     devProcess.stderr!.on('data', d => { devLog += d })
-    await waitFor(() => /fake wrangler dev ready pid=\d+/.test(devLog) && fs.existsSync(snapshotPath()), 60_000, 'teeny dev to start')
+    const exited = () => devProcess!.exitCode !== null || devProcess!.signalCode !== null
+    await waitFor(() => exited() || (/fake wrangler dev ready pid=\d+/.test(devLog) && fs.existsSync(snapshotPath())), 60_000, 'teeny dev to start')
+    if (exited()) throw new Error(`teeny dev exited (${devProcess!.exitCode ?? devProcess!.signalCode}) before it started\n--- dev output ---\n${devLog}`)
     const pid = Number(/fake wrangler dev ready pid=(\d+)/.exec(devLog)![1])
     wranglerPids.push(pid)
     return pid
@@ -134,7 +136,6 @@ const posixOnly = it.skipIf(process.platform === 'win32')
 
 describe('teeny dev follows deploy --local', () => {
     beforeAll(() => {
-        execFileSync('npm', ['run', 'js-node'], {cwd: repoRoot, stdio: 'pipe', shell: process.platform === 'win32'})
         projectDir = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'teeny-dev-reload-'))
         teeny(['init', '--yes', '--no-install', '--template', 'blank'])
         const modules = path.join(projectDir, 'node_modules')

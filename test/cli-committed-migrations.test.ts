@@ -170,7 +170,6 @@ describe('teeny deploy with committed migrations and an empty target', () => {
     }
 
     beforeAll(() => {
-        execFileSync('npm', ['run', 'js-node'], {cwd: repoRoot, stdio: 'pipe', shell: process.platform === 'win32'})
         projectDir = tmpDir('teeny-committed-migrations-')
         fs.mkdirSync(path.join(projectDir, '.home', '.config'), {recursive: true})
         const init = teeny(['init', '--yes', '--no-install', '--template', 'blank'])
