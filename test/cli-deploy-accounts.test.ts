@@ -33,7 +33,7 @@ import {
     writeTemporaryState,
 } from '../src/node/temporary-account'
 import {parseWhoamiJson, resolveDeployAccountId} from '../src/node/cloudflare-account'
-import {CliContext, fetchDeployedMigrations, fetchWorkerAfterDeploy, GlobalCLIOptions, isDeploymentWarmupError, parseWrangler, WorkerFetchError} from '../src/node/cli-utils'
+import {CliContext, fetchDeployedMigrations, fetchWorkerAfterDeploy, writeConfigWithoutRoutes, wranglerDeploy, GlobalCLIOptions, isDeploymentWarmupError, parseWrangler, WorkerFetchError} from '../src/node/cli-utils'
 import {createLogger} from '../src/node/logger'
 
 // ── fake wrangler ──
@@ -640,5 +640,55 @@ describe('fetchWorkerAfterDeploy', () => {
         expect(isDeploymentWarmupError(new TypeError('fetch failed'))).toBe(true)
         expect(isDeploymentWarmupError(Object.assign(new Error('t'), {name: 'TimeoutError'}))).toBe(true)
         expect(isDeploymentWarmupError(new Error('other'))).toBe(false)
+    })
+})
+
+describe('deploy --skip-routes config', () => {
+    const withApiRoute = (root: string) => fs.writeFileSync(path.join(root, 'infra.jsonc'), JSON.stringify({apiRoute: 'https://api.example.com'}))
+    const read = (file: string) => JSON.parse(fs.readFileSync(file, 'utf8'))
+
+    it('drops routes and custom domains, keeps workers.dev off as it was with them', async () => {
+        const p = makeProject({wranglerJsonc: defaultWranglerJsonc(`
+    "routes": [{"pattern": "api.example.com", "custom_domain": true}, {"pattern": "example.com/x/*", "zone_name": "example.com"}],`)})
+        withApiRoute(p.root)
+        const file = await writeConfigWithoutRoutes(await makeContext(p.root, p.scenarioFile))
+        expect(path.dirname(file)).toBe(fs.realpathSync(p.root))
+        const copy = read(file)
+        expect(copy.routes).toBeUndefined()
+        expect(copy.workers_dev).toBe(false)
+        expect(copy.main).toBe('src/index.ts')
+        expect(copy.d1_databases[0].database_name).toBe('my-app-db')
+    })
+
+    it('keeps an explicit workers_dev, and a single `route`', async () => {
+        const p = makeProject({wranglerJsonc: defaultWranglerJsonc(`
+    "route": "example.com/*", "workers_dev": true,`)})
+        withApiRoute(p.root)
+        const copy = read(await writeConfigWithoutRoutes(await makeContext(p.root, p.scenarioFile)))
+        expect(copy.route).toBeUndefined()
+        expect(copy.workers_dev).toBe(true)
+    })
+
+    it('without routes, workers.dev stays on (wrangler\'s default)', async () => {
+        const p = makeProject({})
+        withApiRoute(p.root)
+        expect(read(await writeConfigWithoutRoutes(await makeContext(p.root, p.scenarioFile))).workers_dev).toBe(true)
+    })
+
+    it('wrangler deploy gets the copy, which is removed afterwards', async () => {
+        const p = makeProject({responses: [{match: 'deploy', stdout: 'Uploaded my-app\n'}]})
+        withApiRoute(p.root)
+        const c = await makeContext(p.root, p.scenarioFile)
+        c.skipRoutes = true
+        await wranglerDeploy(c, {tables: []} as any)
+        const deploy = p.calls().find(a => a[0] === 'deploy')!
+        const config = deploy.find(a => a.startsWith('--config='))!.slice('--config='.length)
+        expect(path.basename(config)).toBe('.wrangler.teeny-skip-routes.json')
+        expect(fs.existsSync(config)).toBe(false)
+    })
+
+    it('refuses before the worker address is known (the first deploy)', async () => {
+        const p = makeProject({})
+        await expect(writeConfigWithoutRoutes(await makeContext(p.root, p.scenarioFile))).rejects.toThrow(/--skip-routes needs the worker's address/)
     })
 })

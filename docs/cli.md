@@ -94,6 +94,7 @@ teeny deploy --temporary --yes    # deploy to a temporary Cloudflare account (no
 | `--deploy` | true | Deploy the worker (skipped in local mode) |
 | `--migrate` | true | Apply new migrations |
 | `--clean` | true | Re-download migrations before generating |
+| `--skip-routes` | false | Deploy without the wrangler config's routes and custom domains, leaving them as they are on Cloudflare. For API tokens without zone access (CI); needs `apiRoute` in `infra.jsonc`, so not for the first deploy. See [Deploying from CI](getting-started.md#deploying-from-ci) |
 | `-y, --yes` | false | Skip confirmation prompts |
 
 **Which Cloudflare account** `--remote` deploys to, in order:

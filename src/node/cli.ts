@@ -221,15 +221,20 @@ cli
         `[boolean] delete migrations folder and download latest from deployment before generating (default: true)`,
     )
     .option(
+        '--skip-routes',
+        `[boolean] deploy without the routes and custom domains in the wrangler config, leaving them as they are on Cloudflare (for API tokens without zone access; not for the first deploy) (default: false)`,
+    )
+    .option(
         '-y, --yes',
         `[boolean] skip confirmation prompts (default: false)`,
     )
     .action(wrapAction(
         async (
             ctx,
-            options: GlobalCLIOptions & { clean?: boolean, deploy?: boolean, migrate?: boolean },
+            options: GlobalCLIOptions & { clean?: boolean, deploy?: boolean, migrate?: boolean, skipRoutes?: boolean },
         ) => {
             ctx.c = await initContext(options, ctx.logger, ctx)
+            ctx.c.skipRoutes = Boolean(options.skipRoutes)
             await doMigrateAndDeploy(options, ctx.c)
             if (options.temporary) await printTemporaryDeployment(ctx.c)
         },

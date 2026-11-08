@@ -401,6 +401,8 @@ async function createResource(c: CliContext, opts: CreateResourceOpts): Promise<
 
 export class CliContext{
     localWorker: Unstable_DevWorker|undefined
+    /** `deploy --skip-routes`: deploy the worker without its routes and custom domains (see {@link wranglerDeploy}) */
+    skipRoutes = false
     readonly migrationsPath: string
     get isLocal(){
         return !this.options.remote
@@ -1287,10 +1289,11 @@ export function deployedAddresses(output: string): string[] {
 export async function wranglerDeploy(c: CliContext, config: DatabaseSettings, secretsFile?: string): Promise<string[]> {
     if(c.isLocal) throw new Error('Cannot deploy with --local')
 
+    const noRoutesConfig = c.skipRoutes ? await writeConfigWithoutRoutes(c) : undefined
     try {
         // todo switch to spawn so cleanup (removeCustomTsconfig) runs even if process is killed
         const {stdout: resB} = await c.runWrangler([
-            'deploy', c.wranglerConfigFlag, `--tsconfig=${c.createCustomTsconfigForWorker(config, 'deploy')}`,
+            'deploy', noRoutesConfig ? `--config=${noRoutesConfig}` : c.wranglerConfigFlag, `--tsconfig=${c.createCustomTsconfigForWorker(config, 'deploy')}`,
             ...(secretsFile ? [`--secrets-file=${secretsFile}`] : []),
         ])
 
@@ -1308,7 +1311,29 @@ export async function wranglerDeploy(c: CliContext, config: DatabaseSettings, se
         throw new Error(`Unable to deploy worker: ${e instanceof WranglerCommandError ? e.message : 'check logs above for more details.'}`)
     } finally {
         c.removeCustomTsconfig('deploy')
+        if (noRoutesConfig && fs.existsSync(noRoutesConfig)) fs.unlinkSync(noRoutesConfig)
     }
+}
+
+/**
+ * `deploy --skip-routes`: a copy of the wrangler config without `routes`/`route`, next to it so relative paths still
+ * resolve. wrangler then leaves the worker's existing routes and custom domains as they are, so a token without zone
+ * access can deploy (wrangler re-sends custom domains on every deploy and needs zone access for that). wrangler turns
+ * workers.dev on by default when a config has no routes, so `workers_dev` is pinned to the value it had with them.
+ */
+export async function writeConfigWithoutRoutes(c: CliContext): Promise<string> {
+    if (!await c.getApiRoute(true)) throw new Error(`--skip-routes needs the worker's address (${apiRouteKey} in ${projectConfigFile}), saved by an earlier deploy. Deploy once without it.`)
+    const source = c.wranglerConfig.config.path
+    const raw = (await loadWranglerConfigFromFile(c.root, source)).config
+    const routes = [...(raw.routes ?? []), ...(raw.route ? [raw.route] : [])]
+    const {routes: _r, route: _route, ...rest} = raw
+    const copy = {...rest, workers_dev: raw.workers_dev ?? routes.length === 0}
+    const file = path.join(path.dirname(source), '.wrangler.teeny-skip-routes.json')
+    fs.writeFileSync(file, JSON.stringify(copy, null, 2))
+    c.logger.info(routes.length
+        ? `--skip-routes: deploying without ${routes.length} route(s) and custom domain(s); they stay as they are on Cloudflare`
+        : '--skip-routes: the wrangler config has no routes')
+    return file
 }
 
 /**

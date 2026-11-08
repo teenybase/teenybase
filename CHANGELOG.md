@@ -4,6 +4,11 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ## Unreleased
 
+### Added
+
+- `teeny deploy --skip-routes` deploys without the wrangler config's routes and custom domains and leaves them as they are on Cloudflare, so an API token without zone access (CI) can deploy. `workers_dev` keeps the value it had with the routes.
+- Docs: [Deploying from CI](docs/getting-started.md#deploying-from-ci): first deploy by hand, a Worker-scoped token plus `ADMIN_SERVICE_TOKEN` for later deploys, `npx --no-install teenybase`.
+
 ### Security
 
 - Minimum versions raised to hono 4.13.11 (also the peer range) and zod 4.6.6, which fix the advisories `npm audit` reported for the parts that run in the Worker (cookie helpers, `parseBody`, CORS, JSX rendering; zod's memory exhaustion on oversized collections).

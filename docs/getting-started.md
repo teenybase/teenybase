@@ -362,7 +362,36 @@ That's all; there is nothing to create or paste by hand. The first deploy:
 - **Generates the secrets** (`JWT_SECRET`, `JWT_SECRET_USERS`, `ADMIN_JWT_SECRET`, `ADMIN_SERVICE_TOKEN`, `POCKET_UI_VIEWER_PASSWORD`, `POCKET_UI_EDITOR_PASSWORD`) with random values into `.prod.vars` (only the ones missing there) and uploads them together with the worker. Keep `.prod.vars` private; it's gitignored.
 - **Applies the migrations** through the new worker's admin API and deploys the full config. The worker URL is saved in `infra.jsonc`.
 
-**CI or other non-browser setups:** instead of `wrangler login`, set `CLOUDFLARE_API_TOKEN` (a token with Workers Scripts and D1 edit permissions) and `CLOUDFLARE_ACCOUNT_ID`. Later deploys (`npx teenybase deploy --remote --yes`) only apply new migrations and redeploy the worker; after changing `.prod.vars`, run `npx teenybase secrets --remote --upload`.
+### Deploying from CI
+
+Do the first deploy from your machine (`npx teenybase deploy --remote`): it creates the database, generates `.prod.vars` and uploads the secrets. Commit `wrangler.jsonc` and `infra.jsonc` (it holds the worker address, `apiRoute`). After that, CI only applies new migrations and redeploys the worker.
+
+**CI secrets:** `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and `ADMIN_SERVICE_TOKEN` copied from your `.prod.vars`.
+
+**API token permissions:** `Account > Workers Scripts > Edit` is enough for later deploys. Migrations go through the worker's admin API with `ADMIN_SERVICE_TOKEN`, and reading the deployed migrations falls back to that API when the token can't use D1. With routes or custom domains in `wrangler.jsonc`, wrangler sends them again on every deploy and needs zone access for that (without it, the new code is live but the deploy exits with an error). Either add `Zone > Workers Routes > Edit` for that zone, or deploy with `--skip-routes`, which leaves the routes and custom domains as they are on Cloudflare.
+
+**Run the local CLI:** `npx --no-install teenybase …` uses the version in your lockfile. Don't use `npx teeny` in CI: without teenybase installed it downloads an unrelated npm package named `teeny`, with your tokens in its environment.
+
+```yaml
+# .github/workflows/deploy.yml
+on: {push: {branches: [main]}}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: {node-version: 22, cache: npm}
+      - run: npm ci
+      - run: printf 'ADMIN_SERVICE_TOKEN=%s\n' "$ADMIN_SERVICE_TOKEN" > .prod.vars
+        env: {ADMIN_SERVICE_TOKEN: "${{ secrets.ADMIN_SERVICE_TOKEN }}"}
+      - run: npx --no-install teenybase deploy --remote --yes --skip-routes
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+```
+
+A `.prod.vars` with only `ADMIN_SERVICE_TOKEN` is fine for these deploys. Don't let CI do a first deploy (no worker yet, or `database_id` changed): that generates the missing secrets and uploads them. Change secrets from your machine (`npx teenybase secrets --remote --upload`).
 
 **Logs:** `npx teenybase logs` streams the deployed worker's logs from Cloudflare's telemetry API. It needs an API token in `CLOUDFLARE_API_TOKEN` that can read Workers observability data; `npx wrangler login` alone is not enough. With only `wrangler login`, `npx wrangler tail` streams live requests instead. See [CLI Reference](cli.md#logs-name).
 
