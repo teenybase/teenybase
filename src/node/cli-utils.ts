@@ -762,7 +762,8 @@ export async function printEndpointInfo(baseUrl: string, isLocal: boolean, logge
 
 /** Non-2xx response from the worker API (see {@link fetchWorker}). */
 export class WorkerFetchError extends Error {
-    constructor(message: string, public readonly status: number) {
+    /** @param htmlPage - the response was an HTML page (Cloudflare's own error page, e.g. when no Worker serves the address) */
+    constructor(message: string, public readonly status: number, public readonly htmlPage = false) {
         super(message)
         this.name = 'WorkerFetchError'
     }
@@ -906,7 +907,7 @@ export async function fetchWorker(c: CliContext, fPath: string, reqOptions?: Req
             }
         }catch (_e){}
         c.logger.debug(`Failed response body: ${rest}`)
-        throw new WorkerFetchError(`Failed to fetch ${fPath}. Status: ${res.status}, Response: ${message.slice(0, 1024)}`, res.status)
+        throw new WorkerFetchError(`Failed to fetch ${fPath}. Status: ${res.status}, Response: ${message.slice(0, 1024)}`, res.status, htmlTitle !== undefined)
     }
     try {
         return rest ? (parseJson ? JSON.parse(rest) : rest) : null
@@ -983,10 +984,14 @@ export async function fetchDeployedMigrations(c: CliContext, settings: DatabaseS
                     c.logger.info('No migrations found in deployment')
                     return {settings: null, migrations: [], version: null}
                 }
-                // if 404, then also the same thing
-                if (e.message?.includes(`/api/v1/migrations. Status: 404`)) {
-                    c.logger.info('No migrations found in deployment (404 from API)')
-                    return {settings: null, migrations: [], version: null}
+                if (e instanceof WorkerFetchError && e.status === 404) {
+                    // Cloudflare's 404 page: no Worker serves the address yet, so nothing is deployed
+                    if (e.htmlPage) {
+                        c.logger.info('No migrations found in deployment (no worker at the API address yet)')
+                        return {settings: null, migrations: [], version: null}
+                    }
+                    // A Worker answered without the route: reading that as "no migrations" would start from scratch
+                    throw new Error(`The worker at ${apiRouteKey} answered 404 for /api/v1/migrations, so the deployed migrations can't be read. Check that ${apiRouteKey} in ${projectConfigFile} points at this project's teenybase worker. (${e.message})`)
                 }
                 throw e
             })
@@ -1960,10 +1965,11 @@ export async function migrateAndDeploy(c: CliContext, clean: boolean, doMigrate:
                                 if (!deployRoute) deployRoute = reportedRoute
                             }
                         } catch (e: any) {
-                            // The migrations are applied but the worker still runs the previous code and
-                            // config. Fail the command (non-zero exit) so scripts and CI see it; the
-                            // database side is done, so re-running only has to redeploy the worker.
-                            c.logger.warn('Migrations were applied, but the worker is still running the previous code and config.')
+                            // Fail the command (non-zero exit) so scripts and CI see it. wrangler can fail after the
+                            // upload (e.g. while updating custom domains), so the new code may already be live.
+                            c.logger.warn(newMigrations?.length
+                                ? 'The database is migrated, but the final worker deploy failed. The new code may or may not be live: wrangler can fail after the upload.'
+                                : 'The final worker deploy failed (no migrations were applied in this run). The new code may or may not be live: wrangler can fail after the upload.')
                             c.logger.warn('Fix the error, then run "teeny deploy --remote" again to redeploy the worker.')
                             throw new Error(`Final deploy failed: ${getErrorMessage(e)}`)
                         }

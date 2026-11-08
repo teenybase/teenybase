@@ -11,6 +11,8 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 ### Fixed
 
 - `teeny deploy` no longer says it replaced a saved workers.dev address with the same one when the deploy reported no address.
+- `teeny deploy --remote` read any 404 from `/api/v1/migrations` as an empty database and planned every migration again. Only Cloudflare's own 404 page (no Worker at the address yet) means nothing is deployed; a 404 from a Worker now stops the deploy and says to check `apiRoute` in `infra.jsonc`.
+- When the final worker deploy fails, the message no longer claims migrations were applied in a run that applied none, and says the new code may already be live (wrangler can fail after the upload).
 
 ## 0.1.1 - 2026-11-02
 

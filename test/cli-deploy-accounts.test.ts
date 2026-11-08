@@ -33,7 +33,7 @@ import {
     writeTemporaryState,
 } from '../src/node/temporary-account'
 import {parseWhoamiJson, resolveDeployAccountId} from '../src/node/cloudflare-account'
-import {CliContext, fetchWorkerAfterDeploy, GlobalCLIOptions, isDeploymentWarmupError, parseWrangler, WorkerFetchError} from '../src/node/cli-utils'
+import {CliContext, fetchDeployedMigrations, fetchWorkerAfterDeploy, GlobalCLIOptions, isDeploymentWarmupError, parseWrangler, WorkerFetchError} from '../src/node/cli-utils'
 import {createLogger} from '../src/node/logger'
 
 // ── fake wrangler ──
@@ -603,6 +603,33 @@ describe('fetchWorkerAfterDeploy', () => {
         expect(err.status).toBe(404)
         expect(err.message).toMatch(/Status: 404, Response: HTML page "Page not found"$/)
         server.close()
+    })
+
+    // Direct D1 fails here, so fetchDeployedMigrations falls back to GET /api/v1/migrations
+    async function deployedMigrationsOn404(contentType: string, body: string) {
+        const server = http.createServer((req, res) => {
+            res.writeHead(404, {'Content-Type': contentType})
+            res.end(body)
+        })
+        await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+        const c = await remoteContext(`http://127.0.0.1:${(server.address() as AddressInfo).port}`)
+        c.getDb = (() => ({migrationHelper: {list: async () => { throw new Error('direct D1 unavailable') }}})) as any
+        try {
+            return await fetchDeployedMigrations(c, {} as any).catch(e => e)
+        } finally {
+            server.close()
+        }
+    }
+
+    it('reads a Cloudflare 404 page as nothing deployed yet', async () => {
+        const r = await deployedMigrationsOn404('text/html', '<html><head><title>Not found</title></head><body></body></html>')
+        expect(r).toEqual({settings: null, migrations: [], version: null})
+    })
+
+    it('fails when a worker answers 404 for the migrations route, instead of starting from scratch', async () => {
+        const r = await deployedMigrationsOn404('application/json', JSON.stringify({message: 'Not Found'}))
+        expect(r).toBeInstanceOf(Error)
+        expect(r.message).toMatch(/answered 404 for \/api\/v1\/migrations, so the deployed migrations can't be read/)
     })
 
     it('classifies warm-up errors', () => {
