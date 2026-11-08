@@ -7,6 +7,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 ### Added
 
 - `teeny deploy --skip-routes` deploys without the wrangler config's routes and custom domains and leaves them as they are on Cloudflare, so an API token without zone access (CI) can deploy. `workers_dev` keeps the value it had with the routes.
+- `teeny secrets --upload --only NAME[,NAME]` uploads just those entries of `.prod.vars`; `teeny secrets --set NAME` uploads one value from stdin (or a hidden prompt) and saves it in `.prod.vars`. A full `--upload` replaces every secret in the file, so changing one no longer needs `wrangler secret put`.
 - Docs: [Deploying from CI](docs/getting-started.md#deploying-from-ci): first deploy by hand, a Worker-scoped token plus `ADMIN_SERVICE_TOKEN` for later deploys, `npx --no-install teenybase`.
 
 ### Security

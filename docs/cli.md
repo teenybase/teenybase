@@ -233,15 +233,19 @@ Manage worker secrets.
 ```bash
 teeny secrets --remote              # list keys from .prod.vars
 teeny secrets --remote --upload     # upload secrets from .prod.vars
+teeny secrets --remote --upload --only RESEND_API_KEY   # upload just this one from .prod.vars
+printf %s "$VALUE" | teeny secrets --remote --set RESEND_API_KEY --yes   # value from stdin, also saved in .prod.vars
 teeny secrets --temporary --upload  # same, on the temporary account
 ```
 
 | Option | Default | Description |
 |--------|---------|-------------|
 | `--upload` | false | Upload secrets from `.prod.vars` to the worker |
+| `--only <names>` | — | With `--upload`: only these names from `.prod.vars` (comma-separated). Other secrets on the worker are left as they are |
+| `--set <name>` | — | Upload one secret whose value is piped on stdin (or typed at a hidden prompt), and save it in `.prod.vars` if that file exists, so a later full `--upload` doesn't put the old value back. One-line values only |
 | `-y, --yes` | false | Skip confirmation |
 
-Local mode doesn't need secret uploads — `.dev.vars` is read automatically by the dev server. `--upload` uses the same account resolution as `deploy --remote`. The first deploy already uploads the secrets, so you only need this after changing `.prod.vars`.
+Local mode doesn't need secret uploads — `.dev.vars` is read automatically by the dev server. `--upload` uses the same account resolution as `deploy --remote`. The first deploy already uploads the secrets, so you only need this after changing `.prod.vars`. A full `--upload` sends every line of `.prod.vars`, replacing the worker's values; to change one secret use `--only` or `--set` rather than `wrangler secret put`, which leaves `.prod.vars` out of date.
 
 ---
 

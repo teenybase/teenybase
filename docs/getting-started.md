@@ -391,7 +391,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
 ```
 
-A `.prod.vars` with only `ADMIN_SERVICE_TOKEN` is fine for these deploys. Don't let CI do a first deploy (no worker yet, or `database_id` changed): that generates the missing secrets and uploads them. Change secrets from your machine (`npx teenybase secrets --remote --upload`).
+A `.prod.vars` with only `ADMIN_SERVICE_TOKEN` is fine for these deploys. Don't let CI do a first deploy (no worker yet, or `database_id` changed): that generates the missing secrets and uploads them. Change secrets from your machine (`npx teenybase secrets --remote --upload`, or `--upload --only NAME` for one).
 
 **Logs:** `npx teenybase logs` streams the deployed worker's logs from Cloudflare's telemetry API. It needs an API token in `CLOUDFLARE_API_TOKEN` that can read Workers observability data; `npx wrangler login` alone is not enough. With only `wrangler login`, `npx wrangler tail` streams live requests instead. See [CLI Reference](cli.md#logs-name).
 

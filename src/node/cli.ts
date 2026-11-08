@@ -12,6 +12,7 @@ import {exportLocal} from './wrangler/d1/export'
 import {loadConfigFromFile} from './config'
 import {
     applyTargetMode,
+    appendOrUpdateProdVars,
     AUTO_CREATE,
     CliContext,
     deduplicateOptions,
@@ -28,6 +29,8 @@ import {
     printEndpointInfo,
     prodVars,
     readSecretsFile,
+    readSecretValue,
+    selectSecrets,
     TargetMode,
     watchLocalPersistConfig,
 } from './cli-utils'
@@ -272,22 +275,41 @@ cli
         `[boolean] upload secrets from .prod.vars to the worker (default: false)`,
     )
     .option(
+        '--only <names>',
+        `[string] with --upload: upload only these names from .prod.vars (comma-separated)`,
+    )
+    .option(
+        '--set <name>',
+        `[string] upload one secret whose value comes from stdin (or a hidden prompt), and save it in .prod.vars if that file exists`,
+    )
+    .option(
         '-y, --yes',
         `[boolean] skip confirmation prompt (default: false)`,
     )
     .action(wrapAction(
         async (
             ctx,
-            options: GlobalCLIOptions & { upload?: boolean, yes?: boolean },
+            options: GlobalCLIOptions & { upload?: boolean, yes?: boolean, only?: string | string[], set?: string },
         ) => {
             ctx.c = await initContext(options, ctx.logger, ctx)
             const c = ctx.c
 
-            const doUpload = Boolean(options.upload??false)
+            if (options.set !== undefined && (options.upload || options.only !== undefined)) throw new Error('Use either --set NAME or --upload [--only NAMES], not both')
+            if (options.only !== undefined && !options.upload) throw new Error('--only goes with --upload: teeny secrets --remote --upload --only NAME')
+            if (options.set !== undefined && c.isLocal) {
+                c.logger.error('No need to deploy secrets in local development, they are automatically read by the dev server')
+                return
+            }
+            const setName = options.set === undefined ? undefined : String(options.set).trim()
+            if (setName !== undefined && !/^[A-Za-z_][A-Za-z0-9_]*$/.test(setName)) throw new Error(`--set needs a secret name like MY_API_KEY, got "${setName}"`)
+
+            const doUpload = Boolean(options.upload??false) || setName !== undefined
             const envRes = readSecretsFile(c, false) as { adminToken?: string, secrets?: Record<string, string> }
+            if (setName !== undefined) envRes.secrets = {[setName]: await readSecretValue(setName)}
+            else if (options.only !== undefined) envRes.secrets = selectSecrets(envRes.secrets ?? {}, options.only)
             const secretKeys = [...Object.keys(envRes.secrets??{})]
-            if(secretKeys.length) {
-                c.logger.info(`${secretKeys.length} values found in ${c.isLocal ? devVars : prodVars}`)
+            if(secretKeys.length && setName === undefined) {
+                c.logger.info(`${secretKeys.length} values ${options.only !== undefined ? 'selected' : 'found'} in ${c.isLocal ? devVars : prodVars}`)
                 secretKeys.forEach((k) => {
                     c.logger.info(` - ${k}`)
                 })
@@ -328,6 +350,11 @@ cli
             }
 
             await deploySecrets(c, envRes.secrets)
+            // Keep .prod.vars the source of truth, so a later full --upload doesn't put the old value back
+            if (setName !== undefined && fs.existsSync(path.join(c.root, prodVars))) {
+                appendOrUpdateProdVars(c.root, setName, envRes.secrets![setName])
+                c.logger.info(`Saved ${setName} in ${prodVars}`)
+            }
         },
         'both',
         true,

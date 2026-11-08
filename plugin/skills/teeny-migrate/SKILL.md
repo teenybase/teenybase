@@ -31,13 +31,13 @@ npx teenybase deploy --local --yes
 ## Remote: the user's Cloudflare account
 
 ```bash
-npx wrangler login                   # one-time, opens a browser; CI: CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID instead
+npx wrangler login                   # one-time, opens a browser; CI: CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID instead (see docs/getting-started.md "Deploying from CI")
 npx teenybase deploy --remote --yes  # every deploy: applies new migrations, then deploys the worker
 ```
 
 The first deploy picks the account (`account_id` in `wrangler.jsonc`, then `CLOUDFLARE_ACCOUNT_ID`, then the login, saved to `wrangler.jsonc`), creates the D1 database (`"database_id": "TEENY_AUTO_CREATE"` is replaced by the real id: commit `wrangler.jsonc`), writes random secrets to `.prod.vars` and uploads them. Don't run `wrangler d1 create` or paste ids. `.prod.vars` is private: never commit or print it.
 
-After editing `.prod.vars`: `npx teenybase secrets --remote --upload`. Redeploy only the worker: `npx teenybase deploy --remote --no-migrate` (stops if there are unapplied migrations).
+After editing `.prod.vars`: `npx teenybase secrets --remote --upload` (all of it), or `--upload --only NAME` for one; to set a new value without editing the file: `printf %s "$VALUE" | npx teenybase secrets --remote --set NAME --yes` (also saves it in `.prod.vars`). Don't use `wrangler secret put`: `.prod.vars` then goes stale and the next full upload puts the old value back. Redeploy only the worker: `npx teenybase deploy --remote --no-migrate` (stops if there are unapplied migrations).
 
 ## Remote: no Cloudflare account
 

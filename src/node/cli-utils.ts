@@ -1502,6 +1502,30 @@ function writeTempSecretsFile(file: string, secrets: Record<string, string>): vo
     fs.chmodSync(file, 0o600)
 }
 
+/** `teeny secrets --upload --only A,B`: just those entries of .prod.vars. `only` is the option as cac gives it (a string, or an array when repeated). */
+export function selectSecrets(all: Record<string, string>, only: string | string[]): Record<string, string> {
+    const names = [only].flat().flatMap(v => String(v).split(',')).map(v => v.trim()).filter(Boolean)
+    if (!names.length) throw new Error('--only needs at least one secret name')
+    const missing = names.filter(n => !(n in all))
+    if (missing.length) throw new Error(`Not in ${prodVars}: ${missing.join(', ')}. Add them there, or use --set NAME to upload a value from stdin.`)
+    return Object.fromEntries(names.map(n => [n, all[n]]))
+}
+
+/** `teeny secrets --set NAME`: the value from stdin when it is piped, else from a hidden prompt. One trailing newline is dropped. */
+export async function readSecretValue(name: string, stdin: NodeJS.ReadStream & {fd?: number} = process.stdin): Promise<string> {
+    let value: string
+    if (stdin.isTTY) {
+        value = await ask<string>({type: 'password', message: `Value for ${name}`}, '')
+    } else {
+        const chunks: Buffer[] = []
+        for await (const chunk of stdin) chunks.push(Buffer.from(chunk))
+        value = Buffer.concat(chunks).toString('utf8').replace(/\r?\n$/, '')
+    }
+    if (!value) throw new Error(`No value for ${name}: pipe it in (printf %s "$VALUE" | teeny secrets --remote --set ${name} --yes) or type it at the prompt`)
+    if (/[\r\n]/.test(value)) throw new Error(`The value for ${name} has a line break; --set takes one-line values. Put it in ${prodVars} (quoted) and use --upload --only ${name}.`)
+    return value
+}
+
 export async function deploySecrets(c: CliContext, secrets: any){
     if(c.isLocal) throw new Error('Cannot deploy with --local')
     const secretCount = secrets ? Object.keys(secrets).length : 0
