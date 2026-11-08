@@ -2,10 +2,21 @@
 
 All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) with the usual 0.x caveat that minor versions may break the API.
 
+## Unreleased
+
+### Security
+
+- Minimum versions raised to hono 4.13.11 (also the peer range) and zod 4.6.6, which fix the advisories `npm audit` reported for the parts that run in the Worker (cookie helpers, `parseBody`, CORS, JSX rendering; zod's memory exhaustion on oversized collections).
+
+### Fixed
+
+- `teeny deploy` no longer says it replaced a saved workers.dev address with the same one when the deploy reported no address.
+
 ## 0.1.1 - 2026-11-02
 
 ### Breaking
 
+- An OAuth, Google or issuer-token sign-in whose provider sends something that isn't an email address (for example an opaque user id) is refused with 401 instead of being used as the account's email.
 - JWT issuers in `login`/`partial` bearerMode (the default), including the `google` preset, need `clientId`: a token is accepted only when its `aud` (or `azp`) is one of them. Without it, config validation fails. Set it to your OAuth client ID (Google), API identifier (Auth0) or the `aud` your issuer puts in its tokens. Hosted Supabase issuers default to `'authenticated'`; a `jwtAllowedIssuers` string entry is accepted only for those (move others to `authProviders` with a `clientId`). An empty `clientId` (`''` or `[]`) is a validation error.
 - Issuer tokens count as email-verified only with an `email_verified`/`verified` claim, or with the new `trustEmailVerified: true` on the issuer. Supabase access tokens carry no such claim: set `trustEmailVerified: true` on a Supabase issuer (sensible only with "Confirm email" on).
 - `login`/`partial` issuer tokens need a top-level `email` claim; `sub` and `user_metadata.email` are never used as the email (401 that says how to add the claim: a Clerk JWT template, an Auth0 Action, or send the ID token). Anonymous Supabase users are refused.
@@ -30,6 +41,8 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Fixed
 
+- `login-token` answers with the verifier's own error (unknown issuer, bad signature, wrong audience, no email claim) instead of a bare 401.
+- `google-login` with an unverified Google email answers 400 `Email not verified` (it was 401).
 - `npx teenybase create` wrote today's date as `compatibility_date`; on days the newest workerd lags the calendar, a new project's first `deploy --local` failed with a timeout. New projects get a date a week back.
 - Cloudflare Email Service: a bare `from` address (no display name) failed every send ("Incorrect type for the 'name' field on 'EmailAddress'").
 - `teeny deploy` lost the worker's address when the Worker has cron triggers ("Deployment route not found"); custom domains are recognised too. After turning `workers_dev` off, a saved workers.dev `apiRoute` in infra.jsonc is replaced with the deployed address.
