@@ -53,4 +53,21 @@ npm run linkcheck      # relative links and anchors in README and docs (needs py
 
 Maintainers release by bumping `version` in `package.json`, `package-lock.json` and `plugin/.claude-plugin/plugin.json`, turning `Unreleased` in the changelog into the version heading (`## 0.1.1 - 2026-11-02`), and pushing to `main`. [`.github/workflows/publish.yml`](.github/workflows/publish.yml) runs [repalash/release-tools](https://github.com/repalash/release-tools): when the version is not on npm yet it builds, tests and packs the package, posts an approval link, and after a maintainer approves the `npm-publish` environment it publishes with npm trusted publishing (provenance, no npm token) and creates the `v<version>` tag and GitHub release. Prerelease versions (`0.2.0-beta.1`) are published under the `next` dist-tag.
 
+### Release checklist
+
+A publish run that fails means fixing and pushing to `main` again, in public. Check the exact tree first, and push once:
+
+1. **Bump and close the changelog locally:** the version in the three files above, and `## Unreleased` turned into `## <version> - <date>`.
+2. **Run what the publish workflow runs:** `npm ci && npm run check && npm run test-check && npm run vitest && npm run vitest-worker`.
+3. **Run release-tools' check and pack on this tree,** from a clone of release-tools at the commit `publish.yml` pins:
+   ```bash
+   OUT=$(mktemp)
+   GITHUB_OUTPUT=$OUT node <release-tools>/scripts/check.mjs --root . --require-changelog --tag-format 'v{version}'
+   RELEASE="$(sed -n 's/^release=//p' $OUT)" node <release-tools>/scripts/pack.mjs --root . --out /tmp/pack
+   ```
+   The check must list the new version with its changelog section, and the pack must write `teenybase-<version>.tgz`.
+4. **Upgrade from the previous npm version for every Breaking entry:** deploy a project on the version that is on npm (`npm i teenybase@<previous>`, `teeny deploy --local`), install the packed tarball, and deploy again. Saved settings from the earlier version are parsed with the new schema, so a new schema rule can stop that second deploy.
+5. **Search for every use of a changed schema or option** (docs, `plugin/skills`, templates, tests), not only the file you changed.
+6. **Push everything in one go.** Rerun a flaky job instead of pushing a fix-up commit.
+
 One-time setup, from a clone of release-tools (needs `gh` with admin rights on the repository and `npm` logged in as a teenybase maintainer): `scripts/setup-repos.sh teenybase/teenybase:publish.yml:teenybase`. It creates the `npm-publish` environment with the maintainer as required reviewer, stores the optional Discord and review secrets, and registers the npm trusted publisher for `publish.yml`.
