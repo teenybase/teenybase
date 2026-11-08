@@ -12,6 +12,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 - `teeny deploy` no longer says it replaced a saved workers.dev address with the same one when the deploy reported no address.
 - `teeny deploy --remote` read any 404 from `/api/v1/migrations` as an empty database and planned every migration again. Only Cloudflare's own 404 page (no Worker at the address yet) means nothing is deployed; a 404 from a Worker now stops the deploy and says to check `apiRoute` in `infra.jsonc`.
+- A `noSelect` auth column (for example a role hidden from other users, or `email_verified`) was missing from the token after a refresh, and after sign-up, email confirmation, password reset and OAuth or issuer-token sign-in: `auth.role` was empty in rules and `verified` read false. Tokens now carry it on every path; responses still leave it out. Configs with no `noSelect` auth column make no extra database read.
 - When the final worker deploy fails, the message no longer claims migrations were applied in a run that applied none, and says the new code may already be live (wrangler can fail after the upload).
 
 ## 0.1.1 - 2026-11-02
@@ -30,7 +31,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 - A verified OAuth, Google or issuer-token sign-in into an account whose email was never verified (for example a password sign-up with that address) takes the account over: the email is marked verified, the password is replaced with a random one, and all sessions end. Before, whoever created the row kept access to the real owner's account. The owner can set a password with password reset.
 - Google tokeninfo returns `email_verified` as a string: `"false"` was accepted as verified.
 - Email normalization (`normalizeEmail`, on by default) removed dots from `live.com` addresses, so `j.smith@live.com` and `jsmith@live.com` were the same account: signing in as one, by password or a verified OAuth email, reached the other's account. Microsoft treats them as different mailboxes, so only `+tag` is removed now, as for hotmail and outlook. Existing `live.com` rows were saved without the dots: check for accounts whose owners can no longer sign in, and correct their email.
-- Sign-up and sign-in responses (`record`) leave out `noSelect` auth columns (username, email, `email_verified`, metadata). Password login returned them in 0.1.0.
+- Auth responses (`record` from sign-up, sign-in, refresh-token and the confirm endpoints) leave out `noSelect` auth columns (username, email, `email_verified`, metadata). Password login returned them in 0.1.0.
 - `ADMIN_SERVICE_TOKEN` set to an empty value or the placeholder `not-set` counts as not set: a deployment that kept the placeholder accepted `not-set` as the superadmin token. A token shorter than 12 characters still works but logs an error.
 
 ### Added

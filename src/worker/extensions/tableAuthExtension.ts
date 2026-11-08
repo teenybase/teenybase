@@ -447,7 +447,7 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         // todo
         // if(this.mapping.emailVerified && !user.emailVerified) throw new HTTPException(400, {message: 'Email not verified'})
 
-        const {user, session} = await this._signIn(found, {provider: 'password', created: false})
+        const {user, session} = await this._signIn(found, {provider: 'password', created: false}, true)
         const ret: {
             token: string,
             record: Record<string, z.infer<typeof sqlValSchema>>,
@@ -664,7 +664,8 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
      * A hook that throws leaves no session, and since the caller gets no token it sets no cookie either.
      * After hooks the row is read again so their changes to auth columns are in the token and the response.
      */
-    private async _signIn(user: UserFields, input: {provider: string, created: boolean, external?: Record<string, unknown>}) {
+    /** @param hasHiddenColumns - `user` was read with every auth column (the password login lookup), so a hidden role is already in it */
+    private async _signIn(user: UserFields, input: {provider: string, created: boolean, external?: Record<string, unknown>}, hasHiddenColumns = false) {
         const hooks = this.table.$db.onSignIn
         if(hooks.length) {
             const event: SignInEvent = {
@@ -676,6 +677,9 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
                 db: this.table.$db,
             }
             for (const hook of hooks) await hook(event)
+        }
+        // After a hook (it may change the row), or when the token carries a noSelect column this row was read without
+        if(hooks.length || (!hasHiddenColumns && this._tokenHasHiddenColumns())) {
             const fresh = await this.getUser(user.id, true)
             if(!fresh) throw new HTTPException(401, {message: 'Unauthorized'})
             user = fresh
@@ -876,7 +880,8 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         const refreshToken = uidTokenSchema.parse(data.refresh_token)
         const sessionId = z.string().min(10).parse(sid) // todo zod
 
-        let res = await this.findUser(sub, true)
+        // with every auth column: the new token carries noSelect ones too (e.g. a hidden role); the record leaves them out
+        let res = await this.findUser(sub, true, true)
         if(!res) throw new HTTPException(401, {message: 'Unauthorized'})
 
         // if(this.mapping.emailVerified && !res.emailVerified) throw new HTTPException(400, {message: 'Email not verified'})
@@ -1249,6 +1254,12 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         if(shown(this.mapping.emailVerified)) res[this.mapping.emailVerified] = user.emailVerified!
         if(shown(this.mapping.metadata)) res[this.mapping.metadata] = JSON.stringify(user.metadata)
         return res
+    }
+
+    /** The token carries these auth columns; true when one is noSelect, so a row read with the normal select rules lacks it */
+    private _tokenHasHiddenColumns() {
+        return [this.mapping.username, this.mapping.email, this.mapping.emailVerified, this.mapping.metadata, ...this.mapping.audience ?? []]
+            .some(f => !!f && !!this.table.fields[f] && !isFieldSelectable(this.table.fields[f], false))
     }
 
     private _userFields(identifier = true, asAdmin = false){

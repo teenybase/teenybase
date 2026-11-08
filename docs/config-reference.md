@@ -163,7 +163,7 @@ export default {
 | `collate` | `string` | No | — | Collation. `'BINARY'`, `'NOCASE'`, or `'RTRIM'`. |
 | `foreignKey` | `FieldForeignKey` | No | — | Foreign key relation. See below. |
 | `usage` | `string` | No | — | Semantic usage that extensions act on. See [Field Usages](#field-usages). Not checked against the list: a misspelt usage is ignored, so copy the names from the tables below. |
-| `noSelect` | `boolean` | No | `false` | Exclude from API responses for non-admin requests, and from where/rule expressions. Admin requests (service token, Pocket UI viewer/editor) still read it. The auth password hash and salt are hidden from everyone, admins included, whether or not they set `noSelect`. |
+| `noSelect` | `boolean` | No | `false` | Exclude from API responses for non-admin requests, and from where/rule expressions. Admin requests (service token, Pocket UI viewer/editor) still read it. A `noSelect` auth column (a role, `email_verified`) is still put in the user's token, so rules can use `auth.role` while the column stays hidden. The auth password hash and salt are hidden from everyone, admins included, whether or not they set `noSelect`. |
 | `noInsert` | `boolean` | No | `false` | Cannot be set via API insert. Used for auto-generated fields. |
 | `noUpdate` | `boolean` | No | `false` | Cannot be changed via API update. Used for IDs, creation timestamps. |
 

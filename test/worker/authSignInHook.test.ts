@@ -177,3 +177,44 @@ test('noSelect auth columns stay out of the response record, with a hook and on 
     expect(login.status).toEqual(200)
     expect(((await login.json()) as any).record).not.toHaveProperty('email_verified')
 })
+
+// A role kept hidden from other users (noSelect) must still reach the token on every path, not only password login
+describe('noSelect role and email_verified reach the token', () => {
+    const hidden = () => {
+        const s = structuredClone(settings)
+        const users = s.tables.find((t: any) => t.name === 'users')
+        for (const f of users.fields)
+            if (f.name === 'role' || f.name === 'email_verified') f.noSelect = true
+        // noSelect columns can't appear in rules: these rules use only the token (auth.*) and visible columns
+        const rules = users.extensions.find((e: any) => e.name === 'rules')
+        Object.assign(rules, {listRule: 'auth.uid == id', viewRule: 'auth.uid == id', createRule: 'auth.uid == null', updateRule: 'auth.uid == id', deleteRule: 'false'})
+        return s
+    }
+    const claims = (token: string) => jwt.decode(token).payload as any
+
+    test('after a refresh and on an issuer-token sign-in', async () => {
+        const s = hidden()
+        const up = await api('users/auth/sign-up', {method: 'POST', body: JSON.stringify(signUpBody('hidden-role@example.com', 'hiddenrole')), s})
+        expect(up.status).toEqual(200)
+        await db().prepare("UPDATE users SET role = 'editor', email_verified = 1 WHERE email = ?").bind('hidden-role@example.com').run()
+
+        const login = await api('users/auth/login-password', {method: 'POST', body: JSON.stringify({email: 'hidden-role@example.com', password: 'pass-1234'}), s})
+        expect(login.status).toEqual(200)
+        const l = await login.json() as any
+        expect(claims(l.token)).toMatchObject({aud: ['editor'], verified: true})
+        expect(l.record).not.toHaveProperty('role')
+
+        const refreshed = await api('users/auth/refresh-token', {method: 'POST', s, headers: {Authorization: 'Bearer ' + l.token}, body: JSON.stringify({refresh_token: l.refresh_token})})
+        expect(refreshed.status).toEqual(200)
+        const r = await refreshed.json() as any
+        expect(claims(r.token)).toMatchObject({aud: ['editor'], verified: true})
+        expect(r.record).not.toHaveProperty('role')
+
+        const tok = await extToken({sub: 'ext-hidden', email: 'hidden-role@example.com', email_verified: true})
+        const ext = await api('users/auth/login-token', {method: 'POST', s, headers: {Authorization: 'Bearer ' + tok}})
+        expect(ext.status).toEqual(200)
+        const e = await ext.json() as any
+        expect(claims(e.token)).toMatchObject({aud: ['editor'], verified: true})
+        expect(e.record).not.toHaveProperty('role')
+    })
+})
