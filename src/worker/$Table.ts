@@ -59,6 +59,8 @@ export class $Table<T extends $Env = any>{
 
     readonly mapping
     readonly fields: Record<string, TableFieldData>
+    /** `type: 'json'` fields with `parseJson`: returned parsed in query results (see {@link parseJsonFields}) */
+    readonly jsonParseFields: string[]
     /**
      * Columns whose bound values must never be rendered into a logged or echoed statement:
      * password hashes, salts, and anything the config marks as not selectable.
@@ -114,6 +116,7 @@ export class $Table<T extends $Env = any>{
         this.allowWildcard = data.allowWildcard ?? false
 
         this.fields = Object.fromEntries(this.data.fields.map(f => [f.name, f]))
+        this.jsonParseFields = this.data.fields.filter(f => f.type === 'json' && f.parseJson).map(f => f.name)
 
         this.redactedFields = new Set(this.data.fields
             .filter(f => f.noSelect || f.type === 'password'
@@ -604,9 +607,14 @@ export class $Table<T extends $Env = any>{
     private checkNewRecordValues(setValues?: z.infer<typeof sqlValSchemaFile2>) {
         if(!setValues) return
         for (const [key, val] of Object.entries(setValues)) { // todo
+            const field = this.fields[key]
+            // A json field takes an array or object directly (a JSON body); it is stored as JSON text.
+            if (field?.type === 'json' && val !== null && typeof val === 'object' && !(val instanceof File) && !(val instanceof Blob)) {
+                setValues[key] = JSON.stringify(val)
+                continue
+            }
             if (Array.isArray(val)) throw new ProcessError('Array values not supported at the moment')
 
-            const field = this.fields[key]
             // if(!field) throw new ProcessError('Invalid field ' + key)
             if (!field) continue // field check is done in onUpdateParse
 
@@ -900,4 +908,20 @@ export class $Table<T extends $Env = any>{
         return this._zodSchema
     }
 
+}
+
+/**
+ * Parses the given json fields in result rows, in place. A value that isn't plain JSON (JSONC, JSON Lines, other text)
+ * stays as the stored text: `parseJson` is opt-in for columns known to hold JSON, and one odd row must not fail a query.
+ */
+export function parseJsonFields(rows: unknown, fields: string[]) {
+    if(!Array.isArray(rows)) return
+    for (const row of rows) {
+        if(!row || typeof row !== 'object') continue
+        for (const f of fields) {
+            const v = (row as Record<string, unknown>)[f]
+            if(typeof v !== 'string') continue
+            try { (row as Record<string, unknown>)[f] = JSON.parse(v) } catch { /* not plain JSON: returned as stored */ }
+        }
+    }
 }

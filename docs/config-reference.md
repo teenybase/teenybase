@@ -164,6 +164,7 @@ export default {
 | `foreignKey` | `FieldForeignKey` | No | — | Foreign key relation. See below. |
 | `usage` | `string` | No | — | Semantic usage that extensions act on. See [Field Usages](#field-usages). Not checked against the list: a misspelt usage is ignored, so copy the names from the tables below. |
 | `noSelect` | `boolean` | No | `false` | Exclude from API responses for non-admin requests, and from where/rule expressions. Admin requests (service token, Pocket UI viewer/editor) still read it. A `noSelect` auth column (a role, `email_verified`) is still put in the user's token, so rules can use `auth.role` while the column stays hidden. The auth password hash and salt are hidden from everyone, admins included, whether or not they set `noSelect`. |
+| `parseJson` | `boolean` | No | `false` | `type: 'json'` fields only: return the value parsed (an object or array) in API responses instead of the stored text. Turn it on only when the column holds plain JSON: a value that isn't (JSONC, JSON Lines, other text) comes back as text. |
 | `noInsert` | `boolean` | No | `false` | Cannot be set via API insert. Used for auto-generated fields. |
 | `noUpdate` | `boolean` | No | `false` | Cannot be changed via API update. Used for IDs, creation timestamps. |
 
@@ -201,7 +202,7 @@ The `type` property controls how teenybase treats the field at the API level —
 | `editor` | Rich text / HTML content | `text` |
 | `date` | Date or datetime value | `text`, `timestamp`, `datetime`, `date`, `time` |
 | `select` | Enum / dropdown value | `text`, `integer`, `real` |
-| `json` | JSON object or array | `text`, `json` |
+| `json` | JSON object or array. Writes take an array or object (stored as JSON text) or a JSON string; responses return the text unless the field sets `parseJson` | `text`, `json` |
 | `file` | File reference (stored in R2) | `text` |
 | `relation` | Foreign key reference | `text`, `integer`, `real` |
 | `password` | Password field (hashed) | `text` |

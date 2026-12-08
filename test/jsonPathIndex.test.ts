@@ -22,7 +22,7 @@ const config = {
 } as DatabaseSettings
 
 function whereSql(where: string) {
-    const jc = createJsepContext('items', config.tables as any, {request: {...emptyGlobals.request, method: 'GET', url: {...emptyGlobals.request.url, pathname: '/x'}}, auth: {...emptyGlobals.auth}}, ['items'], undefined, true, true)
+    const jc = createJsepContext('items', config.tables as any, {request: {...emptyGlobals.request, method: 'GET', url: {...emptyGlobals.request.url, pathname: '/x'}}, auth: {...emptyGlobals.auth, role: 'user', sid: 'test'}}, ['items'], undefined, true, true)
     return sqlQueryToD1Query(literalToQuery(queryToSqlQuery(where, jc)))
 }
 

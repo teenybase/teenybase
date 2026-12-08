@@ -27,6 +27,12 @@ export interface TableFieldData<
     noUpdate?: boolean // value in this field cannot be updated.
     noInsert?: boolean // value in this field cannot be inserted.
     noSelect?: boolean // value in this field cannot be get(except for admins). auth_password/auth_password_salt columns are hidden from admins too, see isAuthSecretField.
+    /**
+     * `type: 'json'` fields only: return the value parsed (an object or array) in API responses instead of the stored
+     * text. Turn it on only when the column holds plain JSON: a value that isn't (JSONC, JSON Lines, other text) is
+     * returned as text, unchanged. Off by default, so clients parse the text themselves.
+     */
+    parseJson?: boolean
 
     // this can be set to/after rename a field
     lastName?: string

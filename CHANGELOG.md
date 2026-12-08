@@ -6,6 +6,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Added
 
+- `parseJson` on a `type: 'json'` field returns it parsed (an object or array) in API responses; off by default. Use it only for columns that hold plain JSON: a value that doesn't parse comes back as text.
 - Email code login (passwordless, opt-in): `emailCode: {enabled: true}` on the auth extension adds `POST /auth/request-login-code` and `POST /auth/login-with-code`. Codes are stored only as an HMAC, with an expiry, an atomic attempt limit and a per-address resend interval; `signUp: true` creates the account on the first code. It signs in like OAuth (takes over a row whose email was never proven, runs `db.onSignIn`, records the identity). There is no per-IP limit: put a Cloudflare rate-limiting rule in front of `request-login-code`. New `emailTemplates.loginCode`.
 - `InternalKV.claim`, `incrementCounter`, `incrementJsonField` and `removeIfJsonField`: single-statement atomic helpers. `EmailSendClient.hasProvider`.
 - `teeny deploy --skip-routes` deploys without the wrangler config's routes and custom domains and leaves them as they are on Cloudflare, so an API token without zone access (CI) can deploy. `workers_dev` keeps the value it had with the routes.
@@ -18,6 +19,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Fixed
 
+- `type: 'json'` fields refused arrays (`Array values not supported at the moment`) although the docs say they hold an object or array. Arrays and objects are now accepted and stored as JSON text.
 - A where on a JSON path (`col ->> '$.x'`, `col -> '$.x'`) can now use an index on the same expression: the path is written into the SQL as a quoted literal instead of a bound parameter, which SQLite never matched to an index. Docs: how to declare such an index in `indexes.fields`, and why `teeny backup --remote` refuses while FTS tables exist.
 - Changing a column to `type: 'json'` copied existing values in unchecked, so after one invalid value (or an empty string) every `json_contains` on the column failed with "malformed JSON". The migration now stops first with `CHECK constraint failed: <table>.<column> has values that are not valid JSON - find them with ...` and changes nothing.
 - Text that looks like a keyword was treated as the SQL constant: a text value "true" or "false" was stored as 1 or 0, "null" as NULL (a sign-up with the name "null" failed), and in a where `'1'` compared as the number 1, so `metadata ->> '$.version' == '1'` matched nothing. Strings now stay strings. FormData values for `bool`, `number` and `integer` fields are converted by field type, so forms keep working. A rule or filter that compares a bool column to the quoted word `'true'` stops matching: write `== true`.
