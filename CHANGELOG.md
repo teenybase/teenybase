@@ -18,6 +18,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Fixed
 
+- Changing a column to `type: 'json'` copied existing values in unchecked, so after one invalid value (or an empty string) every `json_contains` on the column failed with "malformed JSON". The migration now stops first with `CHECK constraint failed: <table>.<column> has values that are not valid JSON - find them with ...` and changes nothing.
 - Text that looks like a keyword was treated as the SQL constant: a text value "true" or "false" was stored as 1 or 0, "null" as NULL (a sign-up with the name "null" failed), and in a where `'1'` compared as the number 1, so `metadata ->> '$.version' == '1'` matched nothing. Strings now stay strings. FormData values for `bool`, `number` and `integer` fields are converted by field type, so forms keep working. A rule or filter that compares a bool column to the quoted word `'true'` stops matching: write `== true`.
 - `teeny deploy` no longer says it replaced a saved workers.dev address with the same one when the deploy reported no address.
 - `teeny deploy --remote` read any 404 from `/api/v1/migrations` as an empty database and planned every migration again. Only Cloudflare's own 404 page (no Worker at the address yet) means nothing is deployed; a 404 from a Worker now stops the deploy and says to check `apiRoute` in `infra.jsonc`.

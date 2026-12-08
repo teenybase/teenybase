@@ -218,7 +218,7 @@ The `sqlType` property maps to the actual SQLite column type used in DDL.
 | `real` | REAL | Floating-point numbers. |
 | `boolean` | NUMERIC | Stored as 0/1 in SQLite. |
 | `blob` | BLOB | Binary data. |
-| `json` | TEXT | Stored as JSON string. Can use `json_valid()` CHECK constraint. |
+| `json` | TEXT | Stored as JSON string. Can use `json_valid()` CHECK constraint. Changing an existing column to `type: 'json'` stops the migration if a row holds invalid JSON (empty strings included); the error names the column and the query that finds the rows. |
 | `timestamp` | TEXT | ISO 8601 datetime string. Used with `CURRENT_TIMESTAMP`. |
 | `datetime` | TEXT | Alias for timestamp. |
 | `date` | TEXT | Date-only string. |

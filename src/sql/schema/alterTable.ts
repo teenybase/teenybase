@@ -125,6 +125,13 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
         }
     }
 
+    // A column becoming json: stop the migration if existing rows aren't valid JSON (a table rebuild would copy them
+    // in unchecked, and every json_contains / -> on the column would then fail). Runs first, so it reads the column
+    // under its old table and column names.
+    const jsonGuards = changes.alter
+        .filter(([field, lastField]) => field.type === 'json' && lastField.type !== 'json')
+        .map(([, lastField]) => jsonValidGuard(lastTable.name, lastField.name))
+
     for (const [field, lastField] of changes.alter) {
         if (field.name !== lastField.name) {
             if (field.usage) throw new Error(`Field ${tableName}:${field.name} - Field cannot be renamed - ${field.usage} usage exists`)
@@ -264,5 +271,23 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
         ...createFts.map(t => `✔ FTS Added - ${t[0].split('VIRTUAL TABLE')[1].split(';')[0].trim()}`),
     )
 
+    statements = [...jsonGuards, ...statements]
     return {sql: statements.map(s => s[0]).join('\n'), sqlRevert: statements.map(s => s[1]).join('\n'), logs}
+}
+
+/**
+ * Statements that fail the migration when `table.column` holds a value that isn't valid JSON (empty strings included).
+ * SQLite can't raise a custom error outside a trigger, so the check copies one invalid row into a throwaway table whose
+ * CHECK constraint is named after the problem: the error reads "CHECK constraint failed: <that name>", and the whole
+ * migration rolls back. The name has no ';' or double quotes, so statement splitting and quoting stay intact.
+ */
+export function jsonValidGuard(table: string, column: string): [string, string | undefined] {
+    const message = `${table}.${column} has values that are not valid JSON - find them with SELECT rowid, ${column} FROM ${table} WHERE NOT json_valid(${column})`
+    return [
+        `DROP TABLE IF EXISTS _teeny_json_check;\n` +
+        `CREATE TABLE _teeny_json_check (v TEXT CONSTRAINT "${message}" CHECK (json_valid(v)));\n` +
+        `INSERT INTO _teeny_json_check SELECT ${column} FROM ${table} WHERE ${column} IS NOT NULL AND NOT json_valid(${column}) LIMIT 1;\n` +
+        `DROP TABLE _teeny_json_check;`,
+        undefined,
+    ]
 }
