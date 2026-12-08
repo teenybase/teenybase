@@ -133,4 +133,68 @@ export class InternalKV/*<T extends $Env = $Env>*/ {
         return await this.set(key, {sql: value}, expiryOffsetSeconds)
     }
 
+    /**
+     * Atomically writes `key` only if it does not exist or has expired. Returns true when this call wrote it.
+     * A single UPSERT statement, so two concurrent callers can never both get `true` for a live key.
+     * Used as a "once per interval" lock (e.g. one login-code email per address per interval).
+     */
+    async claim(key: string, value: string, expiryOffsetSeconds: number): Promise<boolean> {
+        const ttl = this._ttl(expiryOffsetSeconds)
+        const q = `INSERT INTO ${this.tn} (key, value, expiry) VALUES (?, ?, unixepoch(CURRENT_TIMESTAMP) + ${ttl})
+ON CONFLICT(key) DO UPDATE SET value = excluded.value, expiry = excluded.expiry
+WHERE ${this.tn}.expiry IS NOT NULL AND ${this.tn}.expiry <= unixepoch(CURRENT_TIMESTAMP)
+RETURNING key`
+        const res = await this.db.rawSQL<{key: string}>({q, v: [key, value]}).run()
+        return !!res?.length
+    }
+
+    /**
+     * Fixed-window counter: atomically adds 1 to the counter at `key` and returns the new count.
+     * The window starts at the first hit and lasts `windowSeconds`; the first hit after it ends starts a new window at 1.
+     * One UPSERT statement, so concurrent hits are all counted.
+     */
+    async incrementCounter(key: string, windowSeconds: number): Promise<number> {
+        const ttl = this._ttl(windowSeconds)
+        const expired = `${this.tn}.expiry IS NOT NULL AND ${this.tn}.expiry <= unixepoch(CURRENT_TIMESTAMP)`
+        // SET expressions are evaluated against the row as it was before the update, so both CASEs see the old expiry.
+        const q = `INSERT INTO ${this.tn} (key, value, expiry) VALUES (?, '1', unixepoch(CURRENT_TIMESTAMP) + ${ttl})
+ON CONFLICT(key) DO UPDATE SET
+value = CASE WHEN ${expired} THEN '1' ELSE CAST(CAST(${this.tn}.value AS INTEGER) + 1 AS TEXT) END,
+expiry = CASE WHEN ${expired} THEN excluded.expiry ELSE ${this.tn}.expiry END
+RETURNING CAST(value AS INTEGER) AS count`
+        const res = await this.db.rawSQL<{count: number}>({q, v: [key]}).run()
+        const count = res?.[0]?.count
+        if (typeof count !== 'number') throw new Error('InternalKV.incrementCounter: no row returned')
+        return count
+    }
+
+    /**
+     * Atomically increments the numeric JSON field at `path` (e.g. `'$.a'`) of a live (unexpired) JSON value,
+     * but only while that field is below `limit`. Returns the updated value, or null when the key is missing,
+     * expired or already at the limit. A missing field counts as 0. The expiry is left unchanged.
+     */
+    async incrementJsonField(key: string, path: string, limit: number): Promise<string | null> {
+        const q = `UPDATE ${this.tn} SET value = json_set(value, ?, COALESCE(json_extract(value, ?), 0) + 1)
+WHERE key = ? AND (expiry IS NULL OR expiry > unixepoch(CURRENT_TIMESTAMP)) AND json_valid(value) AND COALESCE(json_extract(value, ?), 0) < ?
+RETURNING value`
+        const res = await this.db.rawSQL<{value: string}>({q, v: [path, path, key, path, limit]}).run()
+        return res?.[0]?.value ?? null
+    }
+
+    /**
+     * Deletes a live (unexpired) JSON value only if its field at `path` equals `expected`. Returns true when a row was deleted.
+     * Lets a caller consume exactly the value it read: if the key was replaced in between, nothing is deleted.
+     */
+    async removeIfJsonField(key: string, path: string, expected: string | number): Promise<boolean> {
+        const q = `DELETE FROM ${this.tn} WHERE key = ? AND (expiry IS NULL OR expiry > unixepoch(CURRENT_TIMESTAMP)) AND json_valid(value) AND json_extract(value, ?) = ? RETURNING key`
+        const res = await this.db.rawSQL<{key: string}>({q, v: [key, path, expected]}).run()
+        return !!res?.length
+    }
+
+    /** Validates a TTL that is interpolated into SQL: a positive integer number of seconds. */
+    private _ttl(seconds: number) {
+        if (!Number.isInteger(seconds) || seconds <= 0) throw new Error(`InternalKV: expiry must be a positive integer number of seconds, got ${seconds}`)
+        return seconds
+    }
+
 }

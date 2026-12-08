@@ -165,8 +165,8 @@ We'd rather tell you what's missing than let you find out the hard way. These ar
 
 | Area | Status | Mitigation |
 |------|--------|------------|
-| **Rate limiting** | Not implemented | No login attempt throttling, no per-IP or per-user rate limits. Use Cloudflare's built-in rate limiting rules on your Worker for now. |
-| **Brute force protection** | Not implemented | No account lockout or exponential backoff on failed logins. Mitigate with strong passwords and Cloudflare WAF rules. |
+| **Rate limiting** | Not built in | Email code login has a per-address resend interval, and each code allows `emailCode.maxAttempts` guesses. Nothing is limited per IP or per user: not `login-password`, not `request-login-code`, not `request-password-reset`. Put [Cloudflare rate-limiting rules](https://developers.cloudflare.com/waf/rate-limiting-rules/) in front of the auth routes, at least `request-login-code` when email code login is on. |
+| **Brute force protection** | Not implemented | No account lockout or exponential backoff on failed logins. Mitigate with strong passwords and Cloudflare WAF rules. For email code login, an attacker who requests a new code every `resendInterval` gets `maxAttempts` guesses per interval per address (with the defaults: 5 guesses per minute, about 0.7% per day of guessing a 6-digit code; every request also emails the owner). There is no lockout across codes yet; raise `codeLength` or `resendInterval` to reduce this. |
 | **File upload validation** | Minimal | No file type whitelist, no file size limits enforced at the application level. R2 stores files as-is. Use Cloudflare WAF or add validation in custom routes. |
 | **Password hashing algorithm** | SHA-256 (fast) | Sufficient with strong passwords, but not ideal. Upgrade to bcrypt/scrypt/Argon2 is planned. |
 

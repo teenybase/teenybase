@@ -11,7 +11,7 @@ import {DeleteQuery} from '../../sql/build/delete'
 import {appendWhere, SelectQuery} from '../../sql/build/select'
 import {recordToSqlValues} from '../../sql/parse/parse'
 import {JWTPayload, JWTPayload2} from '../../types/jwt'
-import {generateUid, randomString} from '../../security/random'
+import {generateNumericCode, generateUid, randomString} from '../../security/random'
 import {timingSafeEqual} from '../../security/encryption'
 import {InsertParams, SQLLiteral, SQLQuery} from '../../types/sql'
 import {passwordProcessors} from '../util/passwordProcessors'
@@ -25,7 +25,7 @@ import {defaultSchema, jwtTokenSchema, uidTokenSchema} from './tableAuthExtensio
 import {setupTableAuthExtensionRoutes} from './tableAuthExtension.routes'
 import {isUniqueViolationOn} from '../util/sqlConstraintError'
 import {FieldError} from '../util/error'
-import {sha256Hex} from '../util/hash'
+import {hmacSha256Hex, sha256Hex} from '../util/hash'
 import {zParseWithPath} from '../../utils/zod'
 import {deleteCookie, getCookie, setCookie} from 'hono/cookie'
 import {AuthProvider, OAuthExchangeResult} from '../../types/config'
@@ -203,6 +203,7 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         if(this.mapping.passwordSalt && !this.mapping.password) throw new HTTPException(500, {message: 'Invalid Configuration - passwordSalt field required for password'})
         this.privilegedFields = [...this.mapping.audience ?? [], this.mapping.emailVerified, this.mapping.passwordSalt]
             .filter((f): f is string => !!f)
+        if(this.data.emailCode?.enabled && !this.mapping.email) throw new HTTPException(500, {message: 'Invalid Configuration - email field required for emailCode'})
 
         setupTableAuthExtensionRoutes.call(this)
     }
@@ -542,10 +543,40 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         } catch (e: any) {
             if (e instanceof HTTPException) throw e
         }
+        const signedIn = await this._signInProvenEmail(email, provider, external, true)
+        if(!signedIn) throw new HTTPException(401, {message: 'Unauthorized'})
+        const {user, session} = signedIn
+        const ret: {
+            token: string,
+            refresh_token: string,
+            record: Record<string, z.infer<typeof sqlValSchema>>,
+            verified?: boolean,
+        } = {
+            ...session,
+            // we are not returning the user's `name` in the record, which is generally useful for any UI.
+            // todo should we include it here if available?
+            record: this._userToFields(user),
+        }
+        if(this.mapping.emailVerified && !user.emailVerified) ret.verified = false
+
+        return ret
+    }
+
+    /**
+     * Signs in the owner of `email`, whose control of the address the caller has already proven (an external provider
+     * vouched for it, or a code sent to it was entered). Shared by external sign-in and email-code login.
+     * - No row with that email: create one with email_verified true (through rawInsert, so `createRule` is not
+     *   evaluated: the identity is established), when `allowCreate`; otherwise return null.
+     * - A row whose email is verified, or that an earlier external sign-in owns: sign in to it.
+     * - A row whose email was never proven (a password sign-up with that address): take it over, see
+     *   {@link _takeOverUnprovenUser}.
+     * Records the identity (when `saveIdentities` is on) and finishes through {@link _signIn}, so `onSignIn` hooks run.
+     */
+    private async _signInProvenEmail(email: string, provider: string, external: Record<string, any>, allowCreate: boolean) {
         let res = await this.findUser(email, true)
         let created = false
-        // todo make a setting in this.data to control whether a new user should be created on new token or should it be explicit
         if(!res) {
+            if(!allowCreate) return null
             try {
                 res = await this._createUserToken(email, true, external)
                 created = true
@@ -554,7 +585,7 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
                 // between our findUser() and ours. _createUserToken deliberately does not retry an email
                 // collision (a fresh username cannot resolve it), so it lands here. The request's intent -
                 // "log this identity in" - is already satisfied by the row the other request wrote, and this
-                // path has already verified the external token's email, so adopting that row is safe.
+                // caller has already proven control of the email, so adopting that row is safe.
                 // Re-read once; if the row still isn't there, the collision was not ours - rethrow.
                 if(!isUniqueViolationOn(e, this.mapping.email)) throw e
                 res = await this.findUser(email, true)
@@ -571,22 +602,184 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
 
         await this._saveIdentity(res.id, provider, external)
 
-        const {user, session} = await this._signIn(res, {provider, created, external})
+        return this._signIn(res, {provider, created, external})
+    }
+
+    // region Email code login
+
+    private _emailCodeSettings() {
+        const ec = this.data.emailCode
+        if(!ec?.enabled) throw new HTTPException(404, {message: 'Email code login is not enabled'})
+        if(!this.mapping.email) throw new HTTPException(500, {message: 'Invalid Configuration - email field required for emailCode'})
+        return {
+            codeLength: ec.codeLength ?? 6,
+            codeDuration: ec.codeDuration ?? 10 * 60,
+            maxAttempts: ec.maxAttempts ?? 5,
+            resendInterval: ec.resendInterval ?? 60,
+            signUp: ec.signUp ?? false,
+        }
+    }
+
+    /**
+     * POST /auth/request-login-code {email}
+     *
+     * Always answers `200 {sent: true}` for a valid email, whether or not an account exists, whether or not the
+     * resend interval allowed a new code, and whether or not the email could be delivered. Everything that depends
+     * on the account (the lookup, the code, the email) runs in waitUntil after the response, so neither the body nor
+     * the response time tells a caller if the address has an account.
+     * Errors that do not depend on the account: 400 (invalid or blocked email), 500 (no email provider).
+     * There is no per-IP limit: put a Cloudflare rate-limiting rule in front of this route (docs/security.md).
+     */
+    async requestLoginCode(){
+        const settings = this._emailCodeSettings()
+        const emailClient = this.table.$db.email
+        if(!emailClient) throw new HTTPException(500, {message: 'Email not configured'})
+        // Checked here, not left to the send in waitUntil: it does not depend on the account, and after the
+        // response it could only be logged.
+        if(!emailClient.hasProvider) throw new HTTPException(500, {message: 'Email provider not configured'})
+
+        const data = await this.table.$db.getRequestBody()
+        if(!data) throw new HTTPException(400, {message: 'Usage: POST /auth/request-login-code {email} in JSON/FormData'})
+        const email = this._parseEmail(recordToSqlValues(data))
+
+        // One code email per address per interval. Claimed for every address, known or not, so the outcome carries
+        // no account information. Inside the interval the previous code stays valid.
+        // todo expired internal KV rows are never deleted (every key type), so each distinct address leaves rows
+        //  behind. See issues/open/internal-kv-expired-rows-never-deleted.md in the private repo.
+        if(settings.resendInterval > 0) {
+            const claimed = await this.table.$db.kv.claim(this._kvLoginCodeSentKey(email), String(this.getTimestamp()), settings.resendInterval)
+            if(!claimed) return this.c.json({sent: true})
+        }
+
+        this.c.executionCtx.waitUntil(this._sendLoginCode(email, settings).catch((e) => {
+            // Not surfaced to the client on purpose (see above). Logged for the operator.
+            console.error(`request-login-code: failed to issue a login code for table ${this.table.name}`, e)
+        }))
+        return this.c.json({sent: true})
+    }
+
+    private async _sendLoginCode(email: string, settings: ReturnType<typeof this._emailCodeSettings>) {
+        const user = await this.findUser(email, true)
+        if(!user && !settings.signUp) return
+        const to = user?.email || email
+
+        const emailClient = this.table.$db.email
+        if(!emailClient) throw new HTTPException(500, {message: 'Email not configured'})
+
+        const code = generateNumericCode(settings.codeLength)
+        // The nonce identifies this code: consuming or burning it deletes the row only if it still holds this code,
+        // so a newer code issued in between is never removed by an older request.
+        const nonce = randomString(16)
+        const record: LoginCodeRecord = {h: await this._loginCodeHash(email, nonce, code), n: nonce, a: 0}
+        // A new code replaces the previous one (only the newest is valid) and resets the attempts.
+        await this.table.$db.kv.set(this._kvLoginCodeKey(email), JSON.stringify(record), settings.codeDuration)
+
+        const template = this.data.emailTemplates?.loginCode || {}
+        await emailClient.sendActionText({
+            subject: template.subject || 'Your {{APP_NAME}} login code',
+            tags: ['login-code', 'table-' + this.table.name, ...(template.tags || [])],
+            to,
+            variables: {
+                message_title: 'Your login code',
+                message_description: 'Enter this code to sign in to {{APP_NAME}}. It expires in {{CODE_DURATION_MINUTES}} minutes.',
+                message_footer: 'If you did not request this code, you can ignore this email. Do not share it with anyone.',
+                action_text: '{{CODE}}',
+                ...template.variables,
+                CODE: code,
+                CODE_DURATION_MINUTES: String(Math.floor(settings.codeDuration / 60)),
+                ...this._getEmailVars(),
+            },
+        }, {html: template.layoutHtml, text: template.layoutText})
+    }
+
+    /**
+     * POST /auth/login-with-code {email, code}
+     *
+     * Every failure (no code, expired, wrong, used up, unknown account) returns the same `400 Invalid or expired code`,
+     * so the response does not reveal whether the account exists or how many attempts are left. Signs in like external
+     * sign-in ({@link _signInProvenEmail}, provider `email-code`): creates the account when `signUp` is on, takes over
+     * a row whose email was never proven. Returns the login-password body, and sets the auth cookie when `authCookie`
+     * is configured (not for cross-site requests, see below).
+     */
+    async loginWithCode(data?: Record<string, z.infer<typeof sqlValSchema>>){
+        const settings = this._emailCodeSettings()
+        // Login CSRF: this route can set the auth cookie, so a page on another site must not be able to sign the visitor
+        // in to the attacker's own account (attacker requests a code for their address, then auto-submits it from their
+        // page). HTML forms cannot send application/json (not even with enctype="text/plain"), so requiring it rules out
+        // cross-site form posts; cross-site fetches are handled at the cookie below.
+        const contentType = this.c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase()
+        if(contentType !== 'application/json') throw new HTTPException(415, {message: 'login-with-code requires Content-Type: application/json'})
+        if(!data) throw new HTTPException(400, {message: 'Usage: POST /auth/login-with-code {email, code} in JSON'})
+        const email = this._parseEmail(recordToSqlValues(data))
+        const invalid = () => new HTTPException(400, {message: 'Invalid or expired code'})
+
+        // Format check first: a malformed code cannot match, so it does not use up an attempt.
+        const code = typeof data.code === 'string' ? data.code.trim() : ''
+        if(code.length !== settings.codeLength || !/^[0-9]+$/.test(code)) throw invalid()
+
+        const kv = this.table.$db.kv
+        const key = this._kvLoginCodeKey(email)
+        // Count the attempt before comparing, in one statement: concurrent guesses cannot get past maxAttempts.
+        const raw = await kv.incrementJsonField(key, '$.a', settings.maxAttempts)
+        let stored: LoginCodeRecord | null = null
+        try { stored = raw ? JSON.parse(raw) : null } catch { /* handled below */ }
+        if(!stored || typeof stored.h !== 'string' || typeof stored.n !== 'string' || typeof stored.a !== 'number') {
+            // Same work as a wrong code (one statement + one HMAC), so a caller cannot tell "no code stored for this
+            // address" (which can mean "no account") from "wrong code" by the response time.
+            await this._loginCodeHash(email, '', code)
+            if(raw) this.c.executionCtx.waitUntil(kv.remove(key).catch(e => { // unparseable row: drop it
+                console.error('login-with-code: failed to delete an unparseable code row', e)
+            }))
+            throw invalid()
+        }
+
+        const hash = await this._loginCodeHash(email, stored.n, code)
+        if(!timingSafeEqual(hash, stored.h)) {
+            // Last attempt used: delete the code (only if it is still this one) so a new one must be requested.
+            // incrementJsonField already refuses further attempts, so this is cleanup and runs after the response:
+            // awaiting it would make the last wrong guess slower only when a code exists, i.e. leak that it does.
+            if(stored.a >= settings.maxAttempts) this.c.executionCtx.waitUntil(kv.removeIfJsonField(key, '$.n', stored.n).catch(e => {
+                console.error('login-with-code: failed to delete a used-up code', e)
+            }))
+            throw invalid()
+        }
+        // Consume. If another request consumed it (or a new code replaced it) since our increment, this one loses.
+        if(!await kv.removeIfJsonField(key, '$.n', stored.n)) throw invalid()
+
+        // todo no lockout across codes: each new code allows maxAttempts more guesses (5 per resendInterval per
+        //  address with the defaults). Known limitation, docs/security.md; tracked as email-code-cross-code-lockout.
+
+        // The account was deleted, or signUp turned off, after the code was sent: same answer as a wrong code.
+        const signedIn = await this._signInProvenEmail(email, 'email-code', {}, settings.signUp)
+        if(!signedIn) throw invalid()
+        const {user, session} = signedIn
+
         const ret: {
             token: string,
             refresh_token: string,
             record: Record<string, z.infer<typeof sqlValSchema>>,
-            verified?: boolean,
         } = {
             ...session,
-            // we are not returning the user's `name` in the record, which is generally useful for any UI.
-            // todo should we include it here if available?
             record: this._userToFields(user),
         }
-        if(this.mapping.emailVerified && !user.emailVerified) ret.verified = false
-
+        // A cross-site fetch (only possible when CORS allows that origin with credentials) still gets the tokens in the
+        // body, which only ever belong to the caller's own account, but never the cookie, which would bind the visitor's
+        // browser to that account. Clients that send no Sec-Fetch-Site (non-browsers) get the cookie.
+        if(this.c.req.header('Sec-Fetch-Site') !== 'cross-site') this._setAuthCookie(ret.token)
         return ret
     }
+
+    /** HMAC of the code, keyed with the table's JWT secret: a copy of the internal KV table alone does not give the codes away. */
+    private async _loginCodeHash(email: string, nonce: string, code: string) {
+        return hmacSha256Hex(await this.jwtSecret(), `login_code:${this.table.name}:${email}:${nonce}:${code}`)
+    }
+
+    // Keyed by table + normalised email (the code may be for an address with no account yet, when signUp is on).
+    // ':' separators: table names cannot contain ':', so the key types and tables can never collide.
+    private _kvLoginCodeKey = (email: string)=> '@login_code:' + this.table.name + ':' + email
+    private _kvLoginCodeSentKey = (email: string)=> '@login_code_sent:' + this.table.name + ':' + email
+
+    // endregion Email code login
 
     /**
      * Whether the existing row's email is known to belong to its owner, so a verified external sign-in may simply
@@ -1636,4 +1829,11 @@ export type LoginSession = {
     exp?: number // expires at
     rc: number // refresh count
     // todo: ip, user agent, etc
+}
+
+/** Stored login code (internal KV value, JSON). The code itself is never stored. */
+type LoginCodeRecord = {
+    h: string // hmac of the code, see _loginCodeHash
+    n: string // nonce, identifies this code
+    a: number // attempts used
 }

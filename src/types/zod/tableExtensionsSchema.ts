@@ -16,6 +16,20 @@ export const emailTemplateSchema = z.object({
     layoutHtml: z.union([z.string(), z.array(z.string())]).optional(),
     layoutText: z.union([z.string(), z.array(z.string())]).optional(),
 })
+// Bounds: under 6 digits the per-code guess limit stops being a meaningful defence; 12 keeps codes typeable.
+// Durations are integers because they are interpolated into the internal KV expiry SQL.
+export const tableAuthEmailCodeSchema = z.object({
+    enabled: z.boolean(),
+    codeLength: z.number().int().min(6).max(12).optional(),
+    codeDuration: z.number().int().min(60).max(86400).optional(),
+    maxAttempts: z.number().int().min(1).max(20).optional(),
+    resendInterval: z.number().int().min(0).max(86400).optional(),
+    signUp: z.boolean().optional(),
+}).refine(v => (v.resendInterval ?? 60) <= (v.codeDuration ?? 600), {
+    // Otherwise a code can expire while its address still cannot request a new one.
+    message: 'resendInterval must not be longer than codeDuration',
+    path: ['resendInterval'],
+})
 export const tableAuthDataSchema = z.object({
     name: z.literal('auth'),
     jwtSecret: z.string(),
@@ -31,9 +45,11 @@ export const tableAuthDataSchema = z.object({
     autoSendVerificationEmail: z.boolean().optional(),
     saveIdentities: z.boolean().optional(),
     normalizeEmail: z.boolean().optional(),
+    emailCode: tableAuthEmailCodeSchema.optional(),
     emailTemplates: z.object({
         verification: emailTemplateSchema.optional(),
         passwordReset: emailTemplateSchema.optional(),
+        loginCode: emailTemplateSchema.optional(),
     }).optional(),
     // onlyVerified: z.boolean().optional(),
     // minPasswordLength: z.number().optional(),

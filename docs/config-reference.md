@@ -301,7 +301,43 @@ Adds authentication endpoints to a table — sign-up, login, password reset, ema
 | `emailVerifyTokenDuration` | `number` | `3600` | Verification token validity in seconds. |
 | `passwordResetEmailDuration` | `number` | `120` | Min interval between reset emails (seconds). |
 | `emailVerifyEmailDuration` | `number` | `120` | Min interval between verification emails (seconds). |
-| `emailTemplates` | `object` | — | Custom templates for `verification` and `passwordReset`. See below. |
+| `emailTemplates` | `object` | — | Custom templates for `verification`, `passwordReset` and `loginCode`. See below. |
+
+**Email code login (passwordless):**
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `emailCode` | `object` | — | One-time code login by email: adds `request-login-code` and `login-with-code` ([API](api-endpoints.md#email-code-login)). Needs an `auth_email` field and an [email provider](#email-configuration). See below. |
+
+```typescript
+emailCode: {
+    enabled: true,        // required; the two routes exist only when true
+    codeLength: 6,        // digits, 6-12
+    codeDuration: 600,    // seconds a code stays valid, 60-86400
+    maxAttempts: 5,       // wrong guesses per code, 1-20; then the code is deleted
+    resendInterval: 60,   // seconds between code emails to one address, 0-86400 (0 = no interval)
+    signUp: false,        // true: the first successful code login creates the account
+}
+```
+
+| Property | Type | Default | Description |
+|----------|------|---------|-------------|
+| `enabled` | `boolean` | **Required** | Registers the two routes. |
+| `codeLength` | `number` | `6` | Number of digits. Codes are uniform over all 10^n values. |
+| `codeDuration` | `number` | `600` | Seconds a code stays valid. |
+| `maxAttempts` | `number` | `5` | Wrong guesses allowed per code. When used up the code is deleted and a new one has to be requested. |
+| `resendInterval` | `number` | `60` | Minimum seconds between two code emails to the same address; must not be longer than `codeDuration`. A request inside the interval still returns `200 {sent: true}`, sends nothing and keeps the previous code valid, so show a countdown in your UI. Every new code resets the guess counter, so `0` (no interval) is not recommended. |
+| `signUp` | `boolean` | `false` | `false`: addresses without an account get no email and no account (the response is identical). `true`: anyone can request a code, and the first successful login creates the user. |
+
+How it behaves:
+
+- Codes are stored only as an HMAC (keyed with the table's `jwtSecret`) in the internal KV table, with their expiry and attempt counter; they are compared in constant time. A new code replaces the previous one, so only the newest is valid, and a used code is deleted.
+- A successful login signs in like OAuth (provider `email-code`): `db.onSignIn` hooks run (see [Sign-in hook](#sign-in-hook-dbonsignin)), and with `saveIdentities` the identity is recorded. The code proves the user controls the address, so `email_verified` is set. If the account's email was **not** proven before ([Signing in to an existing account](#signing-in-to-an-existing-account) has the exact rule), its password is also replaced with a random one and its existing sessions are ended (their refresh tokens stop working; access tokens already issued stay valid until `jwtTokenDuration` runs out, as after a password change): whoever created the account had never proved the address, and might not be its owner. The owner can set a password again with `request-password-reset`. Other fields that person chose (username, name, metadata) are kept.
+- `login-with-code` only accepts JSON bodies (`415` otherwise) and does not set the cookie on requests marked `Sec-Fetch-Site: cross-site`, so another site cannot log your visitors into an account it controls (login CSRF).
+- `signUp: true` creates the user the same way OAuth first login does: through the auth extension directly, not through `insert`, so the table's `createRule` is **not** evaluated. The new row gets `email_verified = true`, a username derived from the email, `name = 'User'` (when there's an `auth_name` field), a random password (when passwords are enabled), and your field defaults for everything else (e.g. `role`). Fields that are `notNull` without a default make the first login fail, as with OAuth.
+- The email is normalised with the same rules as sign-up and login (see `normalizeEmail`), and disposable domains on `EMAIL_BLOCKLIST` are rejected.
+- There is no per-IP limit: put a [Cloudflare rate-limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/) in front of `request-login-code`. Each new code allows `maxAttempts` more guesses, so with the defaults an attacker spread over many IPs gets about 5 guesses a minute per address (each one also emails the owner); a lockout across codes is planned.
+- `request-login-code` answers before it looks up the account; the lookup, the code and the email run after the response. So neither the response nor its timing tells a caller whether an account exists, and delivery failures are only logged (`console.error`), never returned.
 
 **OAuth:**
 
@@ -366,8 +402,14 @@ emailTemplates: {
         subject: 'Reset your password',
         layoutHtml: ['<html>{{EMAIL_CONTENT}}</html>', '<div>{{EMAIL_CONTENT}}</div>', '<p>Reset</p>'], // full template stack
     },
+    loginCode: {
+        subject: '{{CODE}} is your {{APP_NAME}} login code',
+        variables: { message_description: 'Enter this code to sign in. It expires in {{CODE_DURATION_MINUTES}} minutes.' },
+    },
 }
 ```
+
+`verification` and `passwordReset` use the action-link template (a button with `{{action_link}}`); their link contains `{{TOKEN}}`. `loginCode` uses the action-text template (the code shown in a box, `action_text` defaults to `'{{CODE}}'`) and adds two variables: `{{CODE}}` and `{{CODE_DURATION_MINUTES}}` (`emailCode.codeDuration` / 60, rounded down). All three also get `{{APP_NAME}}` and `{{APP_URL}}`. The default `loginCode` subject is `'Your {{APP_NAME}} login code'`; putting `{{CODE}}` in the subject is convenient on phones but shows the code in notification previews.
 
 | Property | Type | Description |
 |----------|------|-------------|
@@ -824,7 +866,7 @@ Built on SQLite FTS5. Enables fast text search across specified columns.
 
 ## Email Configuration
 
-Required for password reset and email verification flows.
+Required for password reset, email verification and email code login.
 
 ```typescript
 {
@@ -862,7 +904,7 @@ Provider precedence is `mailgun > resend > cloudflare` — if more than one is c
 |----------|------|---------|---------|-------------|
 | `from` | `string` | Yes | — | Sender email address. |
 | `variables` | `object` | Yes | — | Template variables available in all emails. See below. |
-| `mock` | `boolean` | No | `false` | Log emails to console instead of sending. Useful for development. Stores the rendered html/text in the `X-Mock-Email` response header. |
+| `mock` | `boolean` | No | `false` | Log emails to console instead of sending (recipient, subject and the plain-text body). Useful for development. Also stores the rendered html/text in the `X-Mock-Email` response header, except for emails sent after the response (login codes), which only appear in the console. |
 | `tags` | `string[]` | No | — | Email tags for tracking/filtering in your provider. Ignored by Cloudflare (binding has no tag field). |
 | `mailgun` | `object` | No | — | Mailgun provider config. |
 | `resend` | `object` | No | — | Resend provider config. |
@@ -933,7 +975,7 @@ Notes:
 
 #### Plain-text body
 
-Built-in templates (verification, password reset) produce both an html and a plain-text body. The plain text is rendered from paired text templates (`*-text.ts`) under `src/worker/email/templates/`, not stripped from html — this keeps the output clean for terminal clients, screen readers, and spam scoring.
+Built-in templates (verification, password reset, login code) produce both an html and a plain-text body. The plain text is rendered from paired text templates (`*-text.ts`) under `src/worker/email/templates/`, not stripped from html — this keeps the output clean for terminal clients, screen readers, and spam scoring.
 
 Per-call override via the second argument to `sendActionLink`/`sendActionText`:
 
@@ -948,7 +990,7 @@ await email.sendActionLink({...}, {
 })
 ```
 
-Config-level override via `emailTemplates.verification.layoutText` / `emailTemplates.passwordReset.layoutText` (sibling to `layoutHtml`) on the `auth` extension config.
+Config-level override via `emailTemplates.verification.layoutText` / `emailTemplates.passwordReset.layoutText` / `emailTemplates.loginCode.layoutText` (sibling to `layoutHtml`) on the `auth` extension config.
 
 If you call `email.sendEmail()` directly, pass `text` alongside `html`.
 
@@ -995,10 +1037,10 @@ Server-side logic callable via `POST /api/v1/action/{name}`. See the [Actions Gu
 Configure cookie-based authentication. When set, teenybase will:
 
 - **Read** the auth token from this cookie in `initAuth()` (on every request, after checking the `Authorization` header)
-- **Set** the cookie automatically on OAuth redirect flows (Google One Tap, OAuth callback)
+- **Set** the cookie automatically on OAuth redirect flows (Google One Tap, OAuth callback) and on `login-with-code` (email code login)
 - **Delete** the cookie on logout
 
-> **Note:** JSON endpoints (`login-password`, `sign-up`, `refresh-token`) return the token in the response body but do **not** set a cookie. This is by design — setting `Set-Cookie` on JSON responses breaks CORS with wildcard origins, prevents CDN caching, and causes issues with mobile clients. For SSR routes in your worker, call the auth extension directly (for example, `c.get('$db').table('users').extension('auth').loginWithPassword(...)`) and set the cookie server-side with `setCookie(...)`; do not same-origin `fetch()` your own auth endpoint just to set a cookie.
+> **Note:** JSON endpoints (`login-password`, `sign-up`, `refresh-token`) return the token in the response body but do **not** set a cookie. `login-with-code` is the exception: it returns the same body and also sets the cookie, because it is a browser form flow like Google One Tap. It requires a JSON body and skips the cookie on cross-site requests (`Sec-Fetch-Site: cross-site`) to prevent login CSRF. This is by design — setting `Set-Cookie` on JSON responses breaks CORS with wildcard origins, prevents CDN caching, and causes issues with mobile clients. For SSR routes in your worker, call the auth extension directly (for example, `c.get('$db').table('users').extension('auth').loginWithPassword(...)`) and set the cookie server-side with `setCookie(...)`; do not same-origin `fetch()` your own auth endpoint just to set a cookie.
 
 ```typescript
 {

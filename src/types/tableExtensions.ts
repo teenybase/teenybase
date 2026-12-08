@@ -31,6 +31,42 @@ export interface TableRulesExtensionData extends TableExtensionData{
 
 export type PasswordTypes = 'sha256'
 
+/** Settings for email code (passwordless OTP) login. See `TableAuthExtensionData.emailCode`. */
+export interface TableAuthEmailCodeSettings {
+    /** Register the `request-login-code` and `login-with-code` routes. */
+    enabled: boolean
+    /**
+     * Number of digits in the code (6 to 12).
+     * @default 6
+     */
+    codeLength?: number
+    /**
+     * How long a code stays valid, in seconds (60 to 86400).
+     * @default 600 (10 minutes)
+     */
+    codeDuration?: number
+    /**
+     * Wrong guesses allowed per code (1 to 20). When they are used up the code is deleted and a new one must be requested.
+     * @default 5
+     */
+    maxAttempts?: number
+    /**
+     * Minimum seconds between two code emails to the same address (0 to 86400, and not longer than
+     * `codeDuration`, or a code could expire while a new one cannot be requested). Requests inside the interval
+     * still get `200 {sent: true}` but send nothing and keep the previous code valid. 0 disables the interval
+     * (not recommended: every new code also resets the guess counter).
+     * @default 60
+     */
+    resendInterval?: number
+    /**
+     * When true, the first successful code login for an email with no account creates the user (the same way
+     * OAuth first login does, so `createRule` is not evaluated; see docs). When false, unknown emails get no
+     * email and no account, and the response is the same as for known ones.
+     * @default false
+     */
+    signUp?: boolean
+}
+
 export interface TableAuthExtensionData extends TableExtensionData {
     name: "auth"
     /**
@@ -105,8 +141,15 @@ export interface TableAuthExtensionData extends TableExtensionData {
      */
     saveIdentities?: boolean
 
-    /** Custom email templates for verification and password reset emails. */
-    emailTemplates?: Partial<Record<'verification' | 'passwordReset', {
+    /**
+     * Passwordless login with a one-time code sent by email (`request-login-code` + `login-with-code` routes).
+     * Needs an `auth_email` field and an email provider (`email` in the database settings).
+     * The routes are only registered when `enabled` is true.
+     */
+    emailCode?: TableAuthEmailCodeSettings
+
+    /** Custom email templates for verification, password reset and login code emails. */
+    emailTemplates?: Partial<Record<'verification' | 'passwordReset' | 'loginCode', {
         subject?: string,
         variables?: Record<string, any>
         /** Extra email tags, added to the built-in ones for this email (see `email.tags`). */

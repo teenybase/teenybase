@@ -91,6 +91,11 @@ export class EmailSendClient<T extends $Env = $Env> implements $DBExtension<T> {
         // Cloudflare binding has no inbound webhook for sends; bounce/delivery telemetry would arrive via Email Routing.
     }
 
+    /** True when sendEmail can deliver (or mock) an email to any address: mock mode or a configured provider. */
+    get hasProvider(): boolean {
+        return this.mock || !!(this.mg || this.rd || this.cf)
+    }
+
     templates = {
         actionLink: {
             html: [baseLayout1, messageLayout1, actionLinkTemplate],
@@ -139,7 +144,7 @@ export class EmailSendClient<T extends $Env = $Env> implements $DBExtension<T> {
         })
     }
 
-    sendActionText(prop: Partial<SendEmailProps> & { variables: ActionLinkProps }, layout?: LayoutOverride) {
+    sendActionText(prop: Partial<SendEmailProps> & { variables: ActionTextProps }, layout?: LayoutOverride) {
         if (!prop.variables.action_text) throw new Error('action_text is required')
         const {html: layoutHtml, text: layoutText} = this.splitLayout(layout)
         return this.sendEmail({
@@ -173,8 +178,13 @@ export class EmailSendClient<T extends $Env = $Env> implements $DBExtension<T> {
         if (!props.from) throw new Error('from is required')
 
         if (this.mock) {
-            console.log(`[MockEmail] to=${props.to} subject="${props.subject}"`)
-            this.db.c.header('X-Mock-Email', JSON.stringify({to: props.to, subject: props.subject, html: props.html, text: props.text}), {append: true})
+            // The plain-text body is logged too: emails sent from waitUntil (e.g. login codes) run after the response
+            // is finalized, so the console is the only place a developer can read them.
+            console.log(`[MockEmail] to=${props.to} subject="${props.subject}"` + (props.text ? `\n${props.text}` : ''))
+            // After the response is finalized, Hono's c.header() rebuilds the Response from a body that may already
+            // be streamed, and the header could not reach the client anyway.
+            if (!this.db.c.finalized)
+                this.db.c.header('X-Mock-Email', JSON.stringify({to: props.to, subject: props.subject, html: props.html, text: props.text}), {append: true})
             return
         } else if (this.mg) {
             return this.mg.sendEmail({

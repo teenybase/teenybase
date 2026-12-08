@@ -197,6 +197,51 @@ export function setupTableAuthExtensionRoutes(this: TableAuthExtension){
                 },
             }
         }),
+        '/auth/request-login-code': ()=>({
+            description: 'Request a one-time login code by email (passwordless login). Always returns {sent: true} for a valid email, whether or not an account exists; the code is only sent to existing accounts, or to any address when emailCode.signUp is enabled. Requests inside emailCode.resendInterval send nothing.',
+            request: {
+                body: {
+                    required: true,
+                    content: {'application/json': {schema: z.object({
+                                [this.mapping.email || 'email']: defaultSchema.email.describe('Email address'),
+                            })}},
+                    description: 'email (the auth_email field)',
+                }
+            },
+            responses: {
+                '200': {
+                    description: 'Accepted',
+                    content: {'application/json': {
+                            schema: z.object({sent: z.literal(true)}),
+                        }},
+                },
+            }
+        }),
+        '/auth/login-with-code': ()=>({
+            description: 'Log in with the code from request-login-code. Marks the email verified. Creates the account on first login when emailCode.signUp is enabled. Sets the auth cookie if authCookie is configured. Any failure returns 400 "Invalid or expired code".',
+            request: {
+                body: {
+                    required: true,
+                    content: {'application/json': {schema: z.object({
+                                [this.mapping.email || 'email']: defaultSchema.email.describe('Email address'),
+                                code: z.string().regex(/^[0-9]+$/).describe('The code from the email (digits, as a string)'),
+                            })}},
+                    description: 'email and code',
+                }
+            },
+            responses: {
+                '200': {
+                    description: 'Success. Auth token is also set as a cookie if authCookie is configured.',
+                    content: {'application/json': {
+                            schema: z.object({
+                                token: jwtTokenSchema,
+                                refresh_token: uidTokenSchema,
+                                record: this.table.zodSchema, // todo we can pick the fields here based on user fields mapping
+                            }),
+                        }},
+                },
+            }
+        }),
         '/auth/google-login': ()=>({
             description: 'Google One Tap / Sign In with Google. Receives credential via form POST, verifies CSRF, logs in and sets auth cookie.',
             request: {
@@ -306,6 +351,18 @@ export function setupTableAuthExtensionRoutes(this: TableAuthExtension){
             method: 'post', path: '/auth/confirm-password-reset',
             handler: {raw: this.confirmPasswordReset.bind(this)},
             zod: routeZod['/auth/confirm-password-reset'],
+        })
+    }
+    if(this.data.emailCode?.enabled && this.mapping.email) {
+        this.routes.push({
+            method: 'post', path: '/auth/request-login-code',
+            handler: {raw: this.requestLoginCode.bind(this)},
+            zod: routeZod['/auth/request-login-code'],
+        })
+        this.routes.push({
+            method: 'post', path: '/auth/login-with-code',
+            handler: this.loginWithCode.bind(this),
+            zod: routeZod['/auth/login-with-code'],
         })
     }
     if(this.mapping.emailVerified) {

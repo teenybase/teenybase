@@ -158,6 +158,26 @@ Body is bare fields matching the auth table schema. Returns `{ token, refresh_to
 
 The `identity` field accepts email or username. Returns `{ token, refresh_token, record }`.
 
+### Email Code Login
+
+Passwordless login with a one-time code sent by email. Available when the auth extension sets `emailCode: {enabled: true}` (see [config-reference.md](config-reference.md#auth-extension-tableauthextensiondata)) and an email provider is configured. The body key is the name of your `auth_email` field (`email` in the scaffolds).
+
+**Request a code — `POST /table/{t}/auth/request-login-code`**
+
+```json
+{ "email": "test@example.com" }
+```
+
+Returns `200 { "sent": true }` for any valid email, whether or not an account exists. The code is emailed only if the account exists, or to any address when `emailCode.signUp` is `true`. A request inside `emailCode.resendInterval` (default 60 s) of the previous one also returns `200 { "sent": true }` but sends nothing; the previous code stays valid. Other responses: `400` for an invalid or blocklisted email, `500` when no email provider is configured (`Email not configured` / `Email provider not configured`). teenybase has no per-IP limit on this route: put a [Cloudflare rate-limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/) in front of it (see [security](security.md)).
+
+**Log in — `POST /table/{t}/auth/login-with-code`**
+
+```json
+{ "email": "test@example.com", "code": "042917" }
+```
+
+The body must be JSON (`Content-Type: application/json`, otherwise `415`): this route can set a cookie, and HTML forms cannot send JSON, so another site cannot post a form that logs your visitors into its own account. Send `code` as a string (it can start with `0`). Returns the same body as `login-password`, `{ token, refresh_token, record }`, with `email_verified` set to `true`, and also sets the auth cookie when [`authCookie`](config-reference.md#auth-cookie) is configured, except on requests the browser marks `Sec-Fetch-Site: cross-site` (those get the tokens in the body only). With `emailCode.signUp: true` the first login for an address creates the account. Every failure (wrong, expired, already used or replaced code, attempts used up, no account) returns `400 { "message": "Invalid or expired code" }`; after `emailCode.maxAttempts` wrong guesses the code is deleted and a new one must be requested.
+
 ### Other Auth Endpoints
 
 | Endpoint | Method | Body | Description |
@@ -168,6 +188,8 @@ The `identity` field accepts email or username. Returns `{ token, refresh_token,
 | `/auth/confirm-password-reset` | POST | `{ "token": "...", "password": "new" }` (plus `passwordConfirm` when `passwordConfirmSuffix` is set) | Confirm reset with token. Signs the user in and ends their other sessions. |
 | `/auth/request-verification` | POST | `{ "email": "..." }` | Request email verification |
 | `/auth/confirm-verification` | POST | `{ "token": "..." }` | Confirm email with token |
+| `/auth/request-login-code` | POST | `{ "email": "..." }` | Email a one-time login code ([details](#email-code-login)) |
+| `/auth/login-with-code` | POST | `{ "email": "...", "code": "123456" }` | Log in with the code ([details](#email-code-login)) |
 | `/auth/login-token` | POST | — (uses `Authorization` header) | Login with an external JWT from an issuer in `authProviders`. The token needs `aud` = the issuer's `clientId`, an `email` claim and `email_verified: true` (or the issuer `trustEmailVerified: true`). 401 with the reason when the token is refused (unknown issuer, bad signature, wrong audience, no email claim); 400 when the email isn't verified. |
 | `/auth/google-login` | POST | form-encoded; see [Google One Tap docs](https://developers.google.com/identity/gsi/web/guides/overview) | Google One Tap callback. Verifies the Google credential + CSRF, creates a session. Called by the Google JS library, not by application code. |
 | `/auth/oauth/{provider}` | GET | — | Start OAuth flow (Google, GitHub, Discord, LinkedIn) |

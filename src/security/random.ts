@@ -31,3 +31,21 @@ export function uuidV4(b64 = false, nice = true){
 export function generateUid(): string {
     return uuidV4(true, true)
 }
+
+/**
+ * A string of `length` decimal digits, uniform over all 10^length values (leading zeros included).
+ * Each digit comes from one random byte by rejection sampling: bytes 250-255 are discarded, so
+ * `byte % 10` has no modulo bias (250 is a multiple of 10).
+ */
+export function generateNumericCode(length: number): string {
+    if (!Number.isInteger(length) || length < 1 || length > 64) throw new Error(`generateNumericCode: invalid length ${length}`)
+    let code = ''
+    while (code.length < length) {
+        // ~2.3% of bytes are rejected, so a buffer of 2x the remaining digits almost always finishes in one round.
+        const bytes = crypto.getRandomValues(new Uint8Array((length - code.length) * 2))
+        for (let i = 0; i < bytes.length && code.length < length; i++) {
+            if (bytes[i] < 250) code += String(bytes[i] % 10)
+        }
+    }
+    return code
+}

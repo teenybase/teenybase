@@ -12,3 +12,10 @@ export async function sha256Hex(input: string | Uint8Array): Promise<string> {
   const hash = await crypto.subtle.digest("SHA-256", data as unknown as ArrayBuffer)
   return bytesToHex(new Uint8Array(hash))
 }
+
+export async function hmacSha256Hex(key: string, message: string): Promise<string> {
+  const enc = new TextEncoder()
+  const cryptoKey = await crypto.subtle.importKey("raw", enc.encode(key), {name: "HMAC", hash: "SHA-256"}, false, ["sign"])
+  const sig = await crypto.subtle.sign("HMAC", cryptoKey, enc.encode(message))
+  return bytesToHex(new Uint8Array(sig))
+}

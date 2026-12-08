@@ -89,6 +89,39 @@ const response = await fetch(`${API}/table/users/auth/login-password`, {
 const { token, refresh_token, record } = await response.json()
 ```
 
+#### Passwordless: login with an email code
+
+Needs `emailCode: { enabled: true }` on the auth extension and an email provider ([config](config-reference.md#auth-extension-tableauthextensiondata)). The user types their email, gets a 6-digit code, and types it in.
+
+```javascript
+// Step 1: email a code. Always { sent: true } for a valid email, even if there is no account,
+// and nothing is sent again within resendInterval (60 s by default): show a countdown before "Resend".
+const res = await fetch(`${API}/table/users/auth/request-login-code`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: 'alice@example.com' }),
+})
+if (res.status === 429) showError('Too many requests, try again later') // from a Cloudflare rate-limiting rule, if you set one
+
+// Step 2: log in with the code. Send it as a string: it can start with 0.
+const response = await fetch(`${API}/table/users/auth/login-with-code`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' }, // required: other content types get 415
+    // Only needed when the API is on another origin of the same site (app.example.com -> api.example.com) and
+    // authCookie is set. Cross-site requests never get the cookie, only the tokens in the body.
+    credentials: 'include',
+    body: JSON.stringify({ email: 'alice@example.com', code: codeInput.value.trim() }),
+})
+if (!response.ok) {
+    // 400 "Invalid or expired code" for every failure; after maxAttempts (5) wrong codes, request a new one
+    showError((await response.json()).message)
+} else {
+    const { token, refresh_token, record } = await response.json() // same as login-password; record.email_verified is true
+}
+```
+
+With `emailCode.signUp: true` this is also the sign-up: the first successful code creates the account. Use `<input inputmode="numeric" autocomplete="one-time-code">` for the code field so phones offer the code from the email.
+
 ### 3. Making Authenticated Requests
 
 Include the JWT token in the `Authorization` header:
