@@ -619,6 +619,21 @@ export class $Table<T extends $Env = any>{
                 continue
             }
 
+            // FormData sends every value as text. Convert bool and number fields here, so they are stored and compared
+            // (rules on `new.*`) as the column's type; a JSON body already carries real booleans and numbers.
+            if (typeof val === 'string' && field.type === 'bool') {
+                const v = val.trim().toLowerCase()
+                if (v === 'true' || v === '1') setValues[key] = true
+                else if (v === 'false' || v === '0') setValues[key] = false
+                continue
+            }
+            if (typeof val === 'string' && (field.type === 'number' || field.type === 'integer') && val.trim() !== '') {
+                const n = Number(val)
+                // An integer past 2^53 stays text: SQLite converts it exactly for an integer column, Number() would not
+                if (Number.isFinite(n) && (field.type === 'number' || Number.isSafeInteger(n))) setValues[key] = n
+                continue
+            }
+
             if (field.type === 'json') {
                 if (typeof val === 'string' && val !== '') {
                     try {

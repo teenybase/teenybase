@@ -104,8 +104,11 @@ export function literalToQuery(l: SQLLiteral | SQLQuery | string, wrap = true, r
         }
     }
     l1 = (isLiteral && typeof l === 'object') ? l1 : (l as string)
-    let lm = typeof l1 !== "object" ? literalMapping[l1 as any] : undefined
-    if(lm !== undefined) // apparently both m[true] and m['true'] resolves to 1 in js.
+    // Only real booleans and numbers become SQL constants. Object keys are strings, so looking a string up here would
+    // turn the text 'true', 'false', 'null', '0' or '1' into a constant: a name "true" stored as 1, a where `x == '1'`
+    // compared as a number.
+    const lm = typeof l1 === 'boolean' || typeof l1 === 'number' ? literalMapping[l1 as any] : undefined
+    if(lm !== undefined)
         return {q: lm, _readOnly: true}
     if(l1 === null || l1 === undefined) return {q: 'NULL', _readOnly: true}
     const secret = redact || (isLiteral && typeof l === 'object' && (l as SQLLiteral).redact === true)

@@ -178,5 +178,10 @@ describe('rowid and order parsing', () => {
     // sort alias and DESC/ASC tested via the f() helper (no column checking needed)
     test('DESC keyword in order', () => expect(f('created DESC', 'test', true, true)).not.toContain('error'))
     test('ASC keyword in order', () => expect(f('title ASC', 'test', true, true)).not.toContain('error'))
+    // B12: quoted keywords stay strings; unquoted booleans are still constants
+    test('quoted 1 stays text next to ->>', () => expect(f("metadata ->> '$.version' == '1'", "test", true, true)).toBe('((([test].[metadata]) ->> "$.version") IS "1")'))
+    test('quoted null is the text null', () => expect(f("name == 'null'", "test", true, true)).toBe('(([test].[name]) IS "null")'))
+    test('quoted true is the text true', () => expect(f("flag == 'true'", "test", true, true)).toBe('(([test].[flag]) IS "true")'))
+    test('unquoted true is 1', () => expect(f("flag == true", "test", true, true)).toBe('(([test].[flag]) IS 1)'))
 });
 
