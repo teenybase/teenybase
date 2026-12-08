@@ -720,6 +720,13 @@ export function treeToSql(tree: jsep.Expression, context: JsepContext): SQLQuery
 
         left = left ?? treeToSql(exp.left, context)
         right = right ?? treeToSql(exp.right, context)
+        if((exp.operator === '->' || exp.operator === '->>') && exp.right.type === 'Literal' && typeof (exp.right as jsep.Literal).value === 'string') {
+            // The JSON path goes into the SQL as a quoted literal, not a bound parameter: SQLite uses an index on
+            // `col ->> '$.x'` only when the query spells the same literal, and a parameter never matches.
+            const path = (exp.right as jsep.Literal).value as string
+            if(path.includes('\0')) throw new Error('Invalid JSON path - NUL character')
+            right = {q: `'${path.replaceAll("'", "''")}'`, _readOnly: true}
+        }
         // console.log('BinaryExpression', exp.operator, left, right)
         operator = operator ?? operatorMapping[exp.operator as keyof typeof operatorMapping]
         if(!operator){

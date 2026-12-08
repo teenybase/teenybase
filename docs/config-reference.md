@@ -798,6 +798,8 @@ Indexes improve query performance for frequently filtered or sorted columns.
 | `fields` | `string \| string[]` | Yes | — | Column(s) to index. String for single column, array for composite. May include collation (e.g., `'name COLLATE NOCASE'`). |
 | `where` | `SQLQuery` | No | — | Partial index condition. Only index rows matching this WHERE clause. Format: `{ q: "sql expression" }`. |
 
+**Index on a value inside JSON:** put the expression in `fields`, for example `{ fields: ["metadata ->> '$.recipe.generator'"] }`. SQLite uses it only when the where spells the same expression: `metadata ->> '$.recipe.generator' == 'x'` uses this index; `->` (which returns JSON, not the value) or `json_extract(...)` would need their own index. A string `fields` is split on commas, so use the array form for an expression that contains one.
+
 ---
 
 ## Triggers
@@ -862,6 +864,8 @@ Built on SQLite FTS5. Enables fast text search across specified columns.
 | `columnsize` | `0 \| 1` | No | — | Store per-column size info. `1` to store (needed for BM25 ranking), `0` to save space. |
 | `detail` | `string` | No | `'full'` | Detail level: `'full'` (all positions), `'column'` (column-level only), `'none'` (minimal). Less detail = smaller index. |
 
+
+**Exporting a D1 database with FTS:** D1 [can't export a database that has virtual tables](https://developers.cloudflare.com/d1/best-practices/import-export-data/) in a form D1 imports again, so `teeny backup --remote` refuses while FTS tables exist. The FTS index holds nothing that isn't in the table (creating it fills it from the table's rows), so it can be dropped and recreated without losing anything: remove `fullTextSearch` from the config and deploy, export, then add it back and deploy again.
 ---
 
 ## Email Configuration
