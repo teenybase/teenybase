@@ -701,14 +701,21 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
      * a row whose email was never proven. Returns the login-password body, and sets the auth cookie when `authCookie`
      * is configured (not for cross-site requests, see below).
      */
-    async loginWithCode(data?: Record<string, z.infer<typeof sqlValSchema>>){
-        const settings = this._emailCodeSettings()
-        // Login CSRF: this route can set the auth cookie, so a page on another site must not be able to sign the visitor
-        // in to the attacker's own account (attacker requests a code for their address, then auto-submits it from their
-        // page). HTML forms cannot send application/json (not even with enctype="text/plain"), so requiring it rules out
-        // cross-site form posts; cross-site fetches are handled at the cookie below.
+    /**
+     * The `login-with-code` route. Login CSRF: the route can set the auth cookie, so a page on another site must not be
+     * able to sign the visitor in to the attacker's own account (attacker requests a code for their address, then
+     * auto-submits it from their page). HTML forms cannot send application/json (not even with enctype="text/plain"),
+     * so requiring it rules out cross-site form posts; cross-site fetches are handled at the cookie in {@link loginWithCode}.
+     * Called directly (e.g. from an SSR form handler), {@link loginWithCode} doesn't need a JSON request.
+     */
+    async loginWithCodeRoute(data?: Record<string, z.infer<typeof sqlValSchema>>){
         const contentType = this.c.req.header('Content-Type')?.split(';')[0].trim().toLowerCase()
         if(contentType !== 'application/json') throw new HTTPException(415, {message: 'login-with-code requires Content-Type: application/json'})
+        return this.loginWithCode(data)
+    }
+
+    async loginWithCode(data?: Record<string, z.infer<typeof sqlValSchema>>){
+        const settings = this._emailCodeSettings()
         if(!data) throw new HTTPException(400, {message: 'Usage: POST /auth/login-with-code {email, code} in JSON'})
         const email = this._parseEmail(recordToSqlValues(data))
         const invalid = () => new HTTPException(400, {message: 'Invalid or expired code'})
@@ -769,9 +776,13 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         return ret
     }
 
-    /** HMAC of the code, keyed with the table's JWT secret: a copy of the internal KV table alone does not give the codes away. */
+    /**
+     * HMAC of the code, keyed like the table's tokens (global + table JWT secret), so a copy of the internal KV table
+     * does not give the codes away even when the table secret is a literal stored in `$settings` in that same table.
+     */
     private async _loginCodeHash(email: string, nonce: string, code: string) {
-        return hmacSha256Hex(await this.jwtSecret(), `login_code:${this.table.name}:${email}:${nonce}:${code}`)
+        const key = await this.table.$db.jwt.signingSecret(await this.jwtSecret())
+        return hmacSha256Hex(key, `login_code:${this.table.name}:${email}:${nonce}:${code}`)
     }
 
     // Keyed by table + normalised email (the code may be for an address with no account yet, when signUp is on).

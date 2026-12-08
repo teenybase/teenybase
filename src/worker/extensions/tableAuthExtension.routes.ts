@@ -361,7 +361,7 @@ export function setupTableAuthExtensionRoutes(this: TableAuthExtension){
         })
         this.routes.push({
             method: 'post', path: '/auth/login-with-code',
-            handler: this.loginWithCode.bind(this),
+            handler: this.loginWithCodeRoute.bind(this),
             zod: routeZod['/auth/login-with-code'],
         })
     }

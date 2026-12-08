@@ -113,11 +113,20 @@ const response = await fetch(`${API}/table/users/auth/login-with-code`, {
     body: JSON.stringify({ email: 'alice@example.com', code: codeInput.value.trim() }),
 })
 if (!response.ok) {
-    // 400 "Invalid or expired code" for every failure; after maxAttempts (5) wrong codes, request a new one
+    // 400 "Invalid or expired code" for a wrong, expired or used-up code (same message every time);
+    // after maxAttempts (5) wrong codes, request a new one
     showError((await response.json()).message)
 } else {
     const { token, refresh_token, record } = await response.json() // same as login-password; record.email_verified is true
 }
+```
+
+With `credentials: 'include'` the default CORS settings don't work: on a request with credentials, browsers don't treat `allowHeaders: ['*']` as a wildcard, so the JSON preflight fails. List your frontend's origin and the headers it sends:
+
+```ts
+teenyHono(async (c) => { /* ... */ }, undefined, {
+    cors: { origin: 'https://app.example.com', allowHeaders: ['Content-Type', 'Authorization'], credentials: true },
+})
 ```
 
 With `emailCode.signUp: true` this is also the sign-up: the first successful code creates the account. Use `<input inputmode="numeric" autocomplete="one-time-code">` for the code field so phones offer the code from the email.

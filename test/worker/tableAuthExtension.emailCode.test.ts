@@ -3,6 +3,7 @@ import {afterEach, beforeAll, beforeEach, expect, test, vi} from 'vitest'
 import * as jwt from '@tsndr/cloudflare-worker-jwt'
 import app from './sampleHonoApp'
 import {EmailSendClient} from '../../src/worker/email/send-email'
+import {hmacSha256Hex} from '../../src/worker/util/hash'
 import {setup} from '../data/drive1/setup'
 
 // Email code (passwordless OTP) login: /auth/request-login-code + /auth/login-with-code.
@@ -57,18 +58,14 @@ function codeSettings(emailCode: Record<string, any> = {}, extra: Record<string,
     return {...s, email: mockEmail, ...extra}
 }
 
-let ipCounter = 0
-/** A fresh client IP per call by default, so tests not about the per-IP limit never hit it. */
-const nextIp = () => `198.51.100.${(++ipCounter % 250) + 1}`
 
 /** `body` is sent as JSON unless `rawBody` is given (then `headers` must set the Content-Type). */
-async function call(path: string, body: any, opts: {settings?: any, ip?: string | null, headers?: Record<string, string>, rawBody?: string} = {}) {
+async function call(path: string, body: any, opts: {settings?: any, headers?: Record<string, string>, rawBody?: string} = {}) {
     const headers: Record<string, string> = {
         'Content-Type': 'application/json',
         '$DB_TEST_DATABASE_SETTINGS': JSON.stringify(opts.settings ?? codeSettings()),
         ...opts.headers,
     }
-    if (opts.ip !== null) headers['cf-connecting-ip'] = opts.ip ?? nextIp()
     const ctx = createExecutionContext()
     const res = await app.fetch(new Request('https://example.com/api/v1/' + path, {
         method: 'POST', body: opts.rawBody ?? JSON.stringify(body), headers,
@@ -77,8 +74,8 @@ async function call(path: string, body: any, opts: {settings?: any, ip?: string 
     return res
 }
 
-async function requestCode(email: string, settings?: any, ip?: string) {
-    const res = await call('table/users/auth/request-login-code', {email}, {settings, ip})
+async function requestCode(email: string, settings?: any) {
+    const res = await call('table/users/auth/request-login-code', {email}, {settings})
     expect(res.status).toEqual(200)
     expect(await res.json()).toEqual({sent: true})
     return res
@@ -537,4 +534,15 @@ test('saveIdentities: a code sign-in records an email-code identity', async () =
     const id = ((await res.json()) as any).record.id
     const rows = (await env.PRIMARY_DB.prepare('SELECT provider FROM "_auth_identities" WHERE user_id = ?').bind(id).all<any>()).results
     expect(rows).toEqual([{provider: 'email-code'}])
+})
+
+test('the stored code hash is keyed with the global + table JWT secret, not the table secret alone', async () => {
+    const settings = codeSettings()
+    await signUpWithPassword('keyed@example.com', 'keyeduser', settings)
+    await requestCode('keyed@example.com', settings)
+    const {h, n} = JSON.parse((await kvRow(codeKey('keyed@example.com')))!.value)
+    const auth = settings.tables.find((t: any) => t.name === 'users').extensions.find((e: any) => e.name === 'auth')
+    const message = `login_code:users:keyed@example.com:${n}:${sent[0].code}`
+    expect(h).toEqual(await hmacSha256Hex(settings.jwtSecret + auth.jwtSecret, message))
+    expect(h).not.toEqual(await hmacSha256Hex(auth.jwtSecret, message))
 })

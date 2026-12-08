@@ -141,6 +141,11 @@ export class JWTTokenHelper{
         return sign(claims, await this.resolveValue(this.secret) + secret, {algorithm: this.algorithm, header: {typ: 'JWT'}})
     }
 
+    /** The key tokens are signed with: the global JWT secret followed by `secret` (a table's). For other keyed hashes that must not be weaker than tokens. */
+    async signingSecret(secret: string): Promise<string> {
+        return await this.resolveValue(this.secret) + secret
+    }
+
     async decodeAuth(auth: string, secret: string, /*hasOtp: boolean,*/ onlyVerified = true, issuers?: string[], payload?: JWTPayloadOp) {
         payload = payload || decode(auth).payload as JWTPayload2
         if (!this.issuerMap.has(payload.iss)) throw new HTTPException(401, {message: 'Invalid app, ' + payload.iss})
