@@ -28,6 +28,15 @@ export interface TableData<TF extends TableFieldData=TableFieldData, TE extends 
     allowMultipleFileRef?: boolean
 
     allowWildcard?: boolean // like `select *`
+    /**
+     * `false`: `select=*` (and `returning: '*'`) is refused with 400, and a request that sends no `select` gets only the
+     * primary key, so clients name the columns they need. For tables with many or heavy columns. Default `true`.
+     */
+    selectAll?: boolean
+    /** Default `limit` for this table when a request sends none; overrides `DatabaseSettings.defaultLimit`. */
+    defaultLimit?: number
+    /** Largest `limit` for this table; overrides `DatabaseSettings.maxLimit`. */
+    maxLimit?: number
 
     /**
      * Columns in the table, see {@link TableFieldData}

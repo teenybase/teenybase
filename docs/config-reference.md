@@ -62,6 +62,8 @@ export default {
 | `appUrl` | `string` | Yes | — | Your app's URL. Used for OAuth redirects, email links, and CORS. |
 | `jwtSecret` | `string` | Yes | — | Global JWT signing secret. Combined with table-level `jwtSecret` (concatenated) for table auth tokens. Prefix with `$` to resolve from env vars (e.g., `'$JWT_SECRET'`). |
 | `tables` | `TableData[]` | Yes | — | Array of table definitions. Each becomes a SQLite table with REST endpoints. |
+| `defaultLimit` | `number` | No | — | `limit` for `select`, `list` and action select steps when a request sends none. Unset: every matching row. A table's `defaultLimit` overrides it. |
+| `maxLimit` | `number` | No | — | Largest `limit` a request may use; larger ones are lowered to it, and a request with no limit (and no `defaultLimit`) gets it. Unset: no cap. A table's `maxLimit` overrides it. Set it for public tables: without it one request can read the whole table. |
 | `appName` | `string` | No | `'Teeny App'` | Application name, used in email templates as the `APP_NAME` variable. |
 | `jwtIssuer` | `string` | No | `'$db'` | JWT `iss` claim value for tokens created by this instance. |
 | `jwtAlgorithm` | `string` | No | `'HS256'` | JWT signing algorithm. |
@@ -108,6 +110,8 @@ export default {
 | `triggers` | `SQLTrigger[]` | No | `[]` | SQL triggers. See [Triggers](#triggers). |
 | `indexes` | `SQLIndex[]` | No | `[]` | Database indexes. See [Indexes](#indexes). |
 | `fullTextSearch` | `object` | No | — | Full-text search config. See [Full-Text Search](#full-text-search-fts). |
+| `defaultLimit` / `maxLimit` | `number` | No | — | Per-table [`defaultLimit` / `maxLimit`](#databasesettings-top-level), overriding the database-wide ones. |
+| `selectAll` | `boolean` | No | `true` | `false`: `select=*` and `returning: '*'` are refused with `400`, and a request with no `select` gets only the primary key, so clients name the columns they need. For tables with many or heavy columns. |
 | `r2Base` | `string` | No | table name | R2 bucket path prefix for this table's files (fields with `type: 'file'`). Defaults to the table name. |
 | `idInR2` | `boolean` | No | `false` | Store files under `{r2Base}/{recordId}/` subdirectories in R2. Cannot be used with `allowMultipleFileRef`. Requires a `record_uid` field with `noUpdate: true`. |
 | `autoDeleteR2Files` | `boolean` | No | `true` | Automatically delete R2 files when records are deleted. |
@@ -165,6 +169,7 @@ export default {
 | `usage` | `string` | No | — | Semantic usage that extensions act on. See [Field Usages](#field-usages). Not checked against the list: a misspelt usage is ignored, so copy the names from the tables below. |
 | `noSelect` | `boolean` | No | `false` | Exclude from API responses for non-admin requests, and from where/rule expressions. Admin requests (service token, Pocket UI viewer/editor) still read it. A `noSelect` auth column (a role, `email_verified`) is still put in the user's token, so rules can use `auth.role` while the column stays hidden. The auth password hash and salt are hidden from everyone, admins included, whether or not they set `noSelect`. |
 | `parseJson` | `boolean` | No | `false` | `type: 'json'` fields only: return the value parsed (an object or array) in API responses instead of the stored text. Turn it on only when the column holds plain JSON: a value that isn't (JSONC, JSON Lines, other text) comes back as text. |
+| `omitByDefault` | `boolean` | No | `false` | Left out of responses when the request sends no `select`; returned when `select` names it or is `*`. For large columns (big JSON, long text) most requests don't need. Unlike `noSelect`, it stays readable. |
 | `noInsert` | `boolean` | No | `false` | Cannot be set via API insert. Used for auto-generated fields. |
 | `noUpdate` | `boolean` | No | `false` | Cannot be changed via API update. Used for IDs, creation timestamps. |
 

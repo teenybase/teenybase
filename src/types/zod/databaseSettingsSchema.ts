@@ -53,6 +53,8 @@ export const databaseSettingsSchema = z.object({
     version: z.number().optional(),
     appName: z.string().optional(),
     appUrl: z.string(),
+    defaultLimit: z.number().int().positive().optional(),
+    maxLimit: z.number().int().positive().optional(),
     actions: z.array(zSQLAction).optional(),
     email: z.object({
         from: z.string(),

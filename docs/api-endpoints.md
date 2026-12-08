@@ -63,9 +63,9 @@ All CRUD endpoints respect row-level security rules defined in your config.
 | `where` | string | No | Filter expression (e.g., `author_id == 'abc'`, `published == true & title != null`) |
 | `order` | string or string[] | No | Sort: `"-created"` (DESC), `"+title"` (ASC), `"created DESC"`. Comma-separated or array for multiple. |
 | `sort` | string or string[] | No | Alias for `order` (common API convention) |
-| `limit` | number | No | Max records to return |
+| `limit` | number | No | Max records to return. Without it, every matching row, unless the config sets `defaultLimit` or `maxLimit` (a larger `limit` is lowered to `maxLimit`) |
 | `offset` | number | No | Skip N records (pagination) |
-| `select` | string or string[] | No | Fields to return: `"id,title,created"` or `["id", "title"]` |
+| `select` | string or string[] | No | Fields to return: `"id,title,created"` or `["id", "title"]`. Without it, every readable field except those marked `omitByDefault`; on a table with `selectAll: false`, only the primary key (and `*` is refused) |
 | `distinct` | boolean | No | Deduplicate results |
 | `group` | string or string[] | No | Group by fields |
 
@@ -73,7 +73,7 @@ Returns: array of records.
 
 ### LIST — `GET/POST /table/{t}/list`
 
-Same parameters as SELECT. Returns `{ items: [...], total: number }`.
+Same parameters as SELECT, plus `skipTotal=true` to skip the second query that counts every matching row (`total` is then `-1`; pages after the first rarely need it). Returns `{ items: [...], total: number }`.
 
 ### VIEW — `GET /table/{t}/view/{id}`
 

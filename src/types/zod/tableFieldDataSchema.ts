@@ -29,6 +29,7 @@ export const tableFieldDataSchema = z.object({
     noInsert: z.boolean().optional(),
     noSelect: z.boolean().optional(),
     parseJson: z.boolean().optional(),
+    omitByDefault: z.boolean().optional(),
     lastName: z.string().optional(),
 }).superRefine((data, ctx) => {
     const sqlBase = sqlDataTypeAliases[data.sqlType as TableFieldSqlDataType]

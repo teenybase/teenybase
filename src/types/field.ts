@@ -33,6 +33,12 @@ export interface TableFieldData<
      * returned as text, unchanged. Off by default, so clients parse the text themselves.
      */
     parseJson?: boolean
+    /**
+     * Left out of responses when the request sends no `select` (and not used by default), but returned when `select`
+     * names it or is `*`. For large columns (big JSON, long text) that most requests don't need. Unlike `noSelect`, the
+     * column stays readable.
+     */
+    omitByDefault?: boolean
 
     // this can be set to/after rename a field
     lastName?: string

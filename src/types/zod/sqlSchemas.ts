@@ -45,6 +45,8 @@ export const selectSchema = z.object({
     group: sqlColListSchema2.optional(),
     select: sqlExprSchema.or(z.array(sqlExprSchema)).optional(), // todo rename to fields in api v2
     distinct: z.boolean().or(z.enum(['true', '1', '']).transform(() => true)).or(z.enum(['false', '0']).transform(() => false)).optional(),
+    // list only: don't run the second count query; total is -1
+    skipTotal: z.boolean().or(z.enum(['true', '1', '']).transform(() => true)).or(z.enum(['false', '0']).transform(() => false)).optional(),
 
     // join: joinObjSchema2.array().optional(),
     // having: z.string().regex(/^[a-zA-Z0-9_=\s\(\)\.\*]*$/).optional(),

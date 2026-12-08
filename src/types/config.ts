@@ -287,6 +287,17 @@ export interface DatabaseSettings {
      */
     appName?: string
     /**
+     * Default `limit` for `select`, `list` and action select steps when a request sends none. Unset: no default (every
+     * matching row). A table's `defaultLimit` overrides it.
+     */
+    defaultLimit?: number
+    /**
+     * Largest `limit` a `select`, `list` or action select step may use: a larger one is lowered to it, and a request
+     * with no limit (and no `defaultLimit`) gets it. Unset: no cap. A table's `maxLimit` overrides it.
+     */
+    maxLimit?: number
+
+    /**
      * Application URL. Required. Used for OAuth redirect validation, JWT `sub` claim generation,
      * and email templates (`APP_URL` variable).
      */

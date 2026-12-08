@@ -58,7 +58,7 @@ export class TableCrudExtension extends TableExtension<TableCrudExtensionData> {
             }),
         })
         this.routes.push({
-            handler: async(body: any, p?: any)=>await this.table.select(body, true)??[],
+            handler: async(body: any, p?: any)=>await this.table.select(body, !tableSelectSchema.shape.skipTotal.parse(body?.skipTotal))??[],
             path: '/list',
             method: 'get',
             zod: ()=>({
@@ -71,7 +71,7 @@ export class TableCrudExtension extends TableExtension<TableCrudExtensionData> {
             }),
         })
         this.routes.push({
-            handler: async(body: any, p?: any)=>await this.table.select(body, true)??[],
+            handler: async(body: any, p?: any)=>await this.table.select(body, !tableSelectSchema.shape.skipTotal.parse(body?.skipTotal))??[],
             path: '/list',
             method: 'post',
             zod: ()=>({

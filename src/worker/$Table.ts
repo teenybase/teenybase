@@ -350,12 +350,23 @@ export class $Table<T extends $Env = any>{
             // throw new ProcessErrore: 'Invalid query')
         }
 
+        query.limit = this._effectiveLimit(query.limit)
         await this.onSelectParse(query)
 
         if(countTotal === undefined || typeof countTotal === 'function')
             return this.$db.rawSelect(this, query, countTotal)
 
         return this.$db.rawSelect(this, query, countTotal)
+    }
+
+    /**
+     * The `limit` a top-level select runs with: the request's, else the table's (or database's) `defaultLimit`, else its
+     * `maxLimit`; never more than `maxLimit`. Not applied to sub-queries. With neither set, the request's limit as is.
+     */
+    private _effectiveLimit(limit: number | undefined) {
+        const max = this.data.maxLimit ?? this.$db.settings.maxLimit
+        const l = limit ?? this.data.defaultLimit ?? this.$db.settings.defaultLimit ?? max
+        return l !== undefined && max !== undefined && l > max ? max : l
     }
 
     async rawSelectCount(data: Pick<TableSelectParams, 'where'|'select'>) {
@@ -531,8 +542,9 @@ export class $Table<T extends $Env = any>{
         // todo make data.allowSubqueries and check
         const allowSubqueries = true
 
-        query.selects = this.checkColsWildcard(
-            Array.isArray(query.selects) ? query.selects : [query.selects || '*'], allowSubqueries)
+        query.selects = query.selects ?
+            this.checkColsWildcard(Array.isArray(query.selects) ? query.selects : [query.selects], allowSubqueries) :
+            this.checkColsWildcard(['*'], allowSubqueries, true)
 
         this.handleSelectDeps(query)
 
@@ -548,7 +560,9 @@ export class $Table<T extends $Env = any>{
         // todo make data.allowSubqueries and check
         const allowSubqueries = true
 
-        query.selects = this.checkColsWildcard(Array.isArray(query.selects) ? query.selects : [query.selects || '*'], allowSubqueries)
+        query.selects = query.selects ?
+            this.checkColsWildcard(Array.isArray(query.selects) ? query.selects : [query.selects], allowSubqueries) :
+            this.checkColsWildcard(['*'], allowSubqueries, true)
 
         this.handleSelectDeps(query)
 
@@ -817,9 +831,10 @@ export class $Table<T extends $Env = any>{
     }
 
     // todo rename, as it also does other column checks
-    checkColsWildcard(cols: SelectQuerySelect[], allowSubqueries?: false): string[];
-    checkColsWildcard(cols: SelectQuerySelect[], allowSubqueries: true): SelectQuerySelect[];
-    checkColsWildcard(cols: SelectQuerySelect[], allowSubqueries = false) {
+    /** @param fromDefault - the request sent no select: apply `omitByDefault` and `selectAll: false` (primary key only) */
+    checkColsWildcard(cols: SelectQuerySelect[], allowSubqueries?: false, fromDefault?: boolean): string[];
+    checkColsWildcard(cols: SelectQuerySelect[], allowSubqueries: true, fromDefault?: boolean): SelectQuerySelect[];
+    checkColsWildcard(cols: SelectQuerySelect[], allowSubqueries = false, fromDefault = false) {
         const res = []
         const isAdmin = !!this.jc.globals.auth?.admin
         // const hidden = isAdmin ? [] : this.data.fields.filter(f=>!f.noSelect).map(f=>f.name)
@@ -831,8 +846,16 @@ export class $Table<T extends $Env = any>{
         }
         for (const col of cols) {
             if(col === '*') {
+                if(this.data.selectAll === false && !fromDefault) throw new ProcessError(`Table ${this.name} doesn't allow select * (selectAll: false): list the columns`, 400)
                 if(!this.allowWildcard/* || hidden.length*/) {
-                    const fields = Object.entries(this.fields).filter(f => isFieldSelectable(f[1], isAdmin))
+                    let fields = Object.entries(this.fields).filter(f => isFieldSelectable(f[1], isAdmin))
+                    if(fromDefault && this.data.selectAll === false) {
+                        const pk = this.mapping.uid ?? this.data.fields.find(f => f.primary)?.name
+                        if(!pk) throw new ProcessError(`Table ${this.name} has selectAll: false but no primary key to return`, 500)
+                        fields = fields.filter(f => f[0] === pk)
+                    } else if(fromDefault) {
+                        fields = fields.filter(f => !f[1].omitByDefault)
+                    }
                     const fieldsSql = fields.map(s => ident(s[0], this.jc))
                     res.push(...fieldsSql)
                     fields.forEach(f=> addAlias(f[0]))
