@@ -2,7 +2,11 @@
 
 All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) with the usual 0.x caveat that minor versions may break the API.
 
-## 0.1.2 - 2026-12-08
+## 0.1.3 - 2026-12-08
+
+### Breaking
+
+- Quoted `'true'`, `'false'`, `'null'`, `'0'` and `'1'` in rules and filters are compared as text now, not as the constants they look like. A rule like `published == 'true'` on a bool column stops matching: write `published == true`. (`status == '1'` on a number column still matches: SQLite converts the text for the column.)
 
 ### Added
 
@@ -11,6 +15,18 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 - `parseJson` on a `type: 'json'` field returns it parsed (an object or array) in API responses; off by default. Use it only for columns that hold plain JSON: a value that doesn't parse comes back as text.
 - Email code login (passwordless, opt-in): `emailCode: {enabled: true}` on the auth extension adds `POST /auth/request-login-code` and `POST /auth/login-with-code`. Codes are stored only as an HMAC, with an expiry, an atomic attempt limit and a per-address resend interval; `signUp: true` creates the account on the first code. It signs in like OAuth (takes over a row whose email was never proven, runs `db.onSignIn`, records the identity). There is no per-IP limit: put a Cloudflare rate-limiting rule in front of `request-login-code`. New `emailTemplates.loginCode`.
 - `InternalKV.claim`, `incrementCounter`, `incrementJsonField` and `removeIfJsonField`: single-statement atomic helpers. `EmailSendClient.hasProvider`.
+
+### Fixed
+
+- `type: 'json'` fields refused arrays (`Array values not supported at the moment`) although the docs say they hold an object or array. Arrays and objects are now accepted and stored as JSON text.
+- A where on a JSON path (`col ->> '$.x'`, `col -> '$.x'`) can now use an index on the same expression: the path is written into the SQL as a quoted literal instead of a bound parameter, which SQLite never matched to an index. Docs: how to declare such an index in `indexes.fields`, and why `teeny backup --remote` refuses while FTS tables exist.
+- Changing a column to `type: 'json'` copied existing values in unchecked, so after one invalid value (or an empty string) every `json_contains` on the column failed with "malformed JSON". The migration now stops first with `CHECK constraint failed: <table>.<column> has values that are not valid JSON - find them with ...` and changes nothing.
+- Text that looks like a keyword was treated as the SQL constant: a text value "true" or "false" was stored as 1 or 0, "null" as NULL (a sign-up with the name "null" failed), and in a where `'1'` compared as the number 1, so `metadata ->> '$.version' == '1'` matched nothing. Strings now stay strings. FormData values are converted by the column's type (`bool` and boolean columns; `number`, `integer` and integer or real SQL types, so integer relation and select columns too), so forms keep working.
+
+## 0.1.2 - 2026-12-08
+
+### Added
+
 - `teeny deploy --skip-routes` deploys without the wrangler config's routes and custom domains and leaves them as they are on Cloudflare, so an API token without zone access (CI) can deploy. `workers_dev` keeps the value it had with the routes.
 - `teeny secrets --upload --only NAME[,NAME]` uploads just those entries of `.prod.vars`; `teeny secrets --set NAME` uploads one value from stdin (or a hidden prompt) and saves it in `.prod.vars`. A full `--upload` replaces every secret in the file, so changing one no longer needs `wrangler secret put`.
 - Docs: [Deploying from CI](docs/getting-started.md#deploying-from-ci): first deploy by hand, a Worker-scoped token plus `ADMIN_SERVICE_TOKEN` for later deploys, `npx --no-install teenybase`.
@@ -21,10 +37,6 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Fixed
 
-- `type: 'json'` fields refused arrays (`Array values not supported at the moment`) although the docs say they hold an object or array. Arrays and objects are now accepted and stored as JSON text.
-- A where on a JSON path (`col ->> '$.x'`, `col -> '$.x'`) can now use an index on the same expression: the path is written into the SQL as a quoted literal instead of a bound parameter, which SQLite never matched to an index. Docs: how to declare such an index in `indexes.fields`, and why `teeny backup --remote` refuses while FTS tables exist.
-- Changing a column to `type: 'json'` copied existing values in unchecked, so after one invalid value (or an empty string) every `json_contains` on the column failed with "malformed JSON". The migration now stops first with `CHECK constraint failed: <table>.<column> has values that are not valid JSON - find them with ...` and changes nothing.
-- Text that looks like a keyword was treated as the SQL constant: a text value "true" or "false" was stored as 1 or 0, "null" as NULL (a sign-up with the name "null" failed), and in a where `'1'` compared as the number 1, so `metadata ->> '$.version' == '1'` matched nothing. Strings now stay strings. FormData values are converted by the column's type (`bool` and boolean columns; `number`, `integer` and integer or real SQL types, so integer relation and select columns too), so forms keep working. A rule or filter that compares a bool column to the quoted word `'true'` stops matching: write `== true`.
 - `teeny deploy` no longer says it replaced a saved workers.dev address with the same one when the deploy reported no address.
 - `teeny deploy --remote` read any 404 from `/api/v1/migrations` as an empty database and planned every migration again. Only Cloudflare's own 404 page (no Worker at the address yet) means nothing is deployed; a 404 from a Worker now stops the deploy and says to check `apiRoute` in `infra.jsonc`.
 - A `noSelect` auth column (for example a role hidden from other users, or `email_verified`) was missing from the token after a refresh, and after sign-up, email confirmation, password reset and OAuth or issuer-token sign-in: `auth.role` was empty in rules and `verified` read false. Tokens now carry it on every path; responses still leave it out. Configs with no `noSelect` auth column make no extra database read.
