@@ -35,6 +35,8 @@ export const tableDataSchema = z.object({
         detail: z.enum(["full", "column", "none"]).optional(),
     }).optional(),
 }).superRefine((data, ctx) => {
+    if (data.selectAll === false && !data.fields.some(f => f.primary || f.usage === 'record_uid'))
+        ctx.addIssue({code: "custom", message: `Table ${data.name} - selectAll: false needs a primary key (a field with primary: true or usage record_uid), returned when no select is sent`, path: ['selectAll']})
     // Duplicate field names
     const fieldNames = new Set<string>()
     for (const field of data.fields) {

@@ -186,5 +186,6 @@ describe('rowid and order parsing', () => {
     test('quoted null is the text null', () => expect(f("name == 'null'", "test", true, true)).toBe('(([test].[name]) IS "null")'))
     test('quoted true is the text true', () => expect(f("flag == 'true'", "test", true, true)).toBe('(([test].[flag]) IS "true")'))
     test('unquoted true is 1', () => expect(f("flag == true", "test", true, true)).toBe('(([test].[flag]) IS 1)'))
+    test("json path with {: is refused", () => expect(f("data ->> '$.{:x}' == 'y'", "test", true, true)).toBe('Invalid JSON path - "{:" is not allowed'))
 });
 

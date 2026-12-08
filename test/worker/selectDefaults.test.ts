@@ -60,3 +60,40 @@ test('selectAll: false: no select returns only the primary key, select=* is a 40
     expect((await get(c, 'select?limit=1&select=*')).status).toEqual(400)
     expect(Object.keys((await get(c, 'select?limit=1&select=name,email')).json[0])).toEqual(['name', 'email'])
 })
+
+const filesGet = async (c: any, path: string) => {
+    const res = await SELF.fetch(`https://localhost/api/v1/table/files/${path}`, {headers: {'$DB_TEST_DATABASE_SETTINGS': JSON.stringify(c)}})
+    return {status: res.status, json: await res.json() as any}
+}
+const asObject = (v: any) => typeof v === 'string' ? JSON.parse(v) : v
+
+test('a negative limit does not get past maxLimit', async () => {
+    const c = cfg((c) => { c.maxLimit = 3 })
+    expect((await get(c, 'select?select=id&limit=-1')).json).toHaveLength(3)
+    expect((await get(c, 'select?select=id&limit=-1&offset=1')).json).toHaveLength(3)
+})
+
+test('expanding a relation without columns honours omitByDefault and selectAll: false on the related table', async () => {
+    const omit = cfg((_c, u) => { u.fields.find((f: any) => f.name === 'email').omitByDefault = true })
+    const a = await filesGet(omit, 'select?limit=1&select=id,users()')
+    expect(a.status).toEqual(200)
+    const userA = asObject(a.json[0].users)
+    expect(userA).toHaveProperty('name')
+    expect(userA).not.toHaveProperty('email')
+    const strict = cfg((_c, u) => { u.selectAll = false })
+    // one column left: an expansion with a single column returns the bare value, as users(id) does
+    const rawB = await filesGet(strict, 'select?limit=1&select=id,user_id,users()')
+    expect(rawB.json[0].users).toEqual(rawB.json[0].user_id)
+})
+
+test('FormData: an integer relation value "1" is stored and compared as a number (rules on new.*)', async () => {
+    const c = cfg((c) => { c.tables.find((t: any) => t.name === 'files').extensions.find((e: any) => e.name === 'rules').createRule = 'user_id == 1' })
+    const data = new FormData()
+    data.append('values.name', 'formdata-file')
+    data.append('values.url', 'https://example.com/f')
+    data.append('values.user_id', '1')
+    data.append('returning', 'id,user_id')
+    const res = await SELF.fetch('https://localhost/api/v1/table/files/insert', {method: 'POST', body: data, headers: {'$DB_TEST_DATABASE_SETTINGS': JSON.stringify(c)}})
+    expect(res.status).toEqual(200)
+    expect(await res.json()).toEqual([{id: expect.any(Number), user_id: 1}])
+})

@@ -187,7 +187,10 @@ export function jsepParse(q: string, literals?: Record<string, any>){
 }
 
 // jsep field info is preprocessed and columnified, that's why diff type
-export type JsepFieldType = Pick<TableFieldData, 'name'|'sqlType'>&{foreignKey?: Pick<FieldForeignKey, 'table'|'column'>, isUnique: boolean}
+export type JsepFieldType = Pick<TableFieldData, 'name'|'sqlType'>&{
+    /** Left out when a relation is expanded without naming columns: `omitByDefault`, or every column but the primary key on a `selectAll: false` table */
+    omitByDefault?: boolean,
+    foreignKey?: Pick<FieldForeignKey, 'table'|'column'>, isUnique: boolean}
 
 export interface JsepContext{
     tableName: string // columnified
@@ -226,7 +229,8 @@ export function createJsepContext(tableName: string, tables: TableData[], global
                         table: columnify(f.foreignKey.table),
                         column: columnify(f.foreignKey.column),
                     } : undefined,
-                    isUnique: isTableFieldUnique(f, t)
+                    isUnique: isTableFieldUnique(f, t),
+                    omitByDefault: f.omitByDefault || (t.selectAll === false && !(f.primary || f.usage === 'record_uid')),
                 })),
         ] as JsepFieldType[]
     ]))
@@ -725,6 +729,8 @@ export function treeToSql(tree: jsep.Expression, context: JsepContext): SQLQuery
             // `col ->> '$.x'` only when the query spells the same literal, and a parameter never matches.
             const path = (exp.right as jsep.Literal).value as string
             if(path.includes('\0')) throw new Error('Invalid JSON path - NUL character')
+            // `{:name}` is the bound-parameter syntax; inside the literal it would be taken for one
+            if(path.includes('{:')) throw new Error('Invalid JSON path - "{:" is not allowed')
             right = {q: `'${path.replaceAll("'", "''")}'`, _readOnly: true}
         }
         // console.log('BinaryExpression', exp.operator, left, right)
@@ -876,8 +882,8 @@ export function parseColumnList(q: string|string[]|jsep.Compound, context: JsepC
 
                     let fkSelectColumns // columns to query in the fk_table
                     if (!exp.arguments.length) {
-                        // all columns. equivalent to table.* (exclude implicit rowid)
-                        fkSelectColumns = fkTable.filter(f => f.name !== columnify('rowid')).map(f => `${fkTableName}.${f.name}`)
+                        // the default columns, like a select with no columns (exclude implicit rowid, omitByDefault, selectAll: false)
+                        fkSelectColumns = fkTable.filter(f => f.name !== columnify('rowid') && !f.omitByDefault).map(f => `${fkTableName}.${f.name}`)
                     } else {
                         const args: jsep.Compound = {
                             type: 'Compound',

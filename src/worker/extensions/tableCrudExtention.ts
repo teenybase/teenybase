@@ -2,6 +2,7 @@ import {TableExtension} from '../tableExtension'
 import {z} from 'zod'
 import {
     $Table,
+    parseJsonFields,
 } from '../$Table'
 import {JsepContext} from '../../sql/parse/jsep'
 import {HTTPException} from 'hono/http-exception'
@@ -22,6 +23,19 @@ const tableCrudExtensionDataSchema = z.object({})
 export class TableCrudExtension extends TableExtension<TableCrudExtensionData> {
     static readonly name = 'crud'
 
+    /**
+     * The table's `parseJson` fields, parsed in a CRUD response (rows, `{items}` from list, or one row from view/edit).
+     * Done here and not in the query layer, so the auth extension, rules and app code always read the stored text.
+     */
+    private _parsedJson<T>(res: T): T {
+        const fields = this.table.jsonParseFields
+        if(!fields.length || !res) return res
+        if(Array.isArray(res)) parseJsonFields(res, fields)
+        else if(Array.isArray((res as any).items)) parseJsonFields((res as any).items, fields)
+        else if(typeof res === 'object') parseJsonFields([res], fields)
+        return res
+    }
+
     constructor(data: TableCrudExtensionData, table: $Table, jc: JsepContext) {
         super(data, table, jc)
         if (data.name !== TableCrudExtension.name) throw new HTTPException(500, {message: 'Invalid Configuration'})
@@ -35,7 +49,7 @@ export class TableCrudExtension extends TableExtension<TableCrudExtensionData> {
             },
         })
         this.routes.push({
-            handler: async(body: any, p?: any)=>await this.table.select(body)??[],
+            handler: async(body: any, p?: any)=>this._parsedJson(await this.table.select(body)??[]),
             path: '/select',
             method: 'get',
             zod: ()=>({
@@ -45,7 +59,7 @@ export class TableCrudExtension extends TableExtension<TableCrudExtensionData> {
             }),
         })
         this.routes.push({
-            handler: async(body: any, p?: any)=>await this.table.select(body)??[],
+            handler: async(body: any, p?: any)=>this._parsedJson(await this.table.select(body)??[]),
             path: '/select',
             method: 'post',
             zod: ()=>({
@@ -58,7 +72,7 @@ export class TableCrudExtension extends TableExtension<TableCrudExtensionData> {
             }),
         })
         this.routes.push({
-            handler: async(body: any, p?: any)=>await this.table.select(body, !tableSelectSchema.shape.skipTotal.parse(body?.skipTotal))??[],
+            handler: async(body: any, p?: any)=>this._parsedJson(await this.table.select(body, !tableSelectSchema.shape.skipTotal.parse(body?.skipTotal))??[]),
             path: '/list',
             method: 'get',
             zod: ()=>({
@@ -71,7 +85,7 @@ export class TableCrudExtension extends TableExtension<TableCrudExtensionData> {
             }),
         })
         this.routes.push({
-            handler: async(body: any, p?: any)=>await this.table.select(body, !tableSelectSchema.shape.skipTotal.parse(body?.skipTotal))??[],
+            handler: async(body: any, p?: any)=>this._parsedJson(await this.table.select(body, !tableSelectSchema.shape.skipTotal.parse(body?.skipTotal))??[]),
             path: '/list',
             method: 'post',
             zod: ()=>({
@@ -87,7 +101,7 @@ export class TableCrudExtension extends TableExtension<TableCrudExtensionData> {
             }),
         })
         this.routes.push({
-            handler: async(body: any, p?: any)=>await this.table.update(body)??[],
+            handler: async(body: any, p?: any)=>this._parsedJson(await this.table.update(body)??[]),
             path: '/update',
             method: 'post',
             zod: ()=>({
@@ -100,7 +114,7 @@ export class TableCrudExtension extends TableExtension<TableCrudExtensionData> {
             }),
         })
         this.routes.push({
-            handler: async(body: any, p?: any)=>await this.table.insert(body)??[],
+            handler: async(body: any, p?: any)=>this._parsedJson(await this.table.insert(body)??[]),
             path: '/insert',
             method: 'post',
             zod: ()=>({
@@ -113,7 +127,7 @@ export class TableCrudExtension extends TableExtension<TableCrudExtensionData> {
             }),
         })
         this.routes.push({
-            handler: async(body: any, p?: any)=>await this.table.delete(body)??[],
+            handler: async(body: any, p?: any)=>this._parsedJson(await this.table.delete(body)??[]),
             path: '/delete',
             method: 'post',
             zod: ()=>({
@@ -127,7 +141,7 @@ export class TableCrudExtension extends TableExtension<TableCrudExtensionData> {
         })
         if(this.table.fieldsUsage.record_uid) {
             this.routes.push({
-                handler: async (body: any, p?: any) => await this.table.view(body, z.string().min(1).max(255).parse(p.id)) ?? undefined,
+                handler: async (body: any, p?: any) => this._parsedJson(await this.table.view(body, z.string().min(1).max(255).parse(p.id)) ?? undefined),
                 path: '/view/:id',
                 method: 'get',
                 zod: () => ({
@@ -139,12 +153,12 @@ export class TableCrudExtension extends TableExtension<TableCrudExtensionData> {
             this.routes.push({
                 handler: async (body: any, p?: any) => {
                     const returningParam = this.table.$db.c.req.query('returning');
-                    return await this.table.edit({
+                    return this._parsedJson(await this.table.edit({
                         setValues: body,
                         // todo add to schema and docs that it will return uid by default if not specified
                         returning: returningParam || this.table.mapping.uid || '*',
                         or: tableEditSchema.shape.or.parse(this.table.$db.c.req.query('or')),
-                    }, z.string().min(1).max(255).parse(p.id));
+                    }, z.string().min(1).max(255).parse(p.id)));
                 },
                 path: '/edit/:id',
                 method: 'post',

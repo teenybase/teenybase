@@ -56,3 +56,15 @@ test('parseJsonFields leaves values that are not plain JSON as text', () => {
     parseJsonFields(rows, ['a', 'b', 'c', 'd'])
     expect(rows).toEqual([{a: {x: 1}, b: '{x: 1, // jsonc\n}', c: '{"a":1}\n{"a":2}', d: 5}])
 })
+
+test('parseJson on the auth metadata field: sign-up and login keep working (internal reads see the stored text)', async () => {
+    const s = structuredClone(base)
+    s.tables.find((t: any) => t.name === 'users').fields.find((f: any) => f.name === 'meta').parseJson = true
+    const up = await api(s, 'users/auth/sign-up', {method: 'POST', body: JSON.stringify({username: 'metaparse', email: 'metaparse@example.com', password: 'pass-1234', passwordConfirm: 'pass-1234', name: 'N', meta: '{"base": "/"}'})})
+    expect(up.status).toEqual(200)
+    const login = await api(s, 'users/auth/login-password', {method: 'POST', body: JSON.stringify({identity: 'metaparse@example.com', password: 'pass-1234'})})
+    expect(login.status).toEqual(200)
+    const {record, token} = await login.json() as any
+    const view = await api(s, `users/view/${record.id}?select=meta`, {headers: {Authorization: 'Bearer ' + token}})
+    expect(await view.json()).toEqual({meta: {base: '/'}})
+})

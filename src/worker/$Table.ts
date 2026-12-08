@@ -364,9 +364,14 @@ export class $Table<T extends $Env = any>{
      * `maxLimit`; never more than `maxLimit`. Not applied to sub-queries. With neither set, the request's limit as is.
      */
     private _effectiveLimit(limit: number | undefined) {
+        // admin and service-token requests (Pocket UI, admin tooling) aren't limited
+        if(this.jc.globals.auth?.admin) return limit
         const max = this.data.maxLimit ?? this.$db.settings.maxLimit
-        const l = limit ?? this.data.defaultLimit ?? this.$db.settings.defaultLimit ?? max
-        return l !== undefined && max !== undefined && l > max ? max : l
+        const def = this.data.defaultLimit ?? this.$db.settings.defaultLimit
+        // a negative limit means "no limit" in SQLite (LIMIT -1): treat it as none sent, so the default and cap apply
+        const sent = limit !== undefined && limit >= 0 ? limit : undefined
+        const l = sent ?? def ?? max
+        return l !== undefined && max !== undefined && l > max ? max : (l ?? limit)
     }
 
     async rawSelectCount(data: Pick<TableSelectParams, 'where'|'select'>) {
@@ -643,16 +648,20 @@ export class $Table<T extends $Env = any>{
 
             // FormData sends every value as text. Convert bool and number fields here, so they are stored and compared
             // (rules on `new.*`) as the column's type; a JSON body already carries real booleans and numbers.
-            if (typeof val === 'string' && field.type === 'bool') {
+            // By the column's SQL type, not only the field type: a relation or select stored as an integer counts too.
+            const sqlType = String(field.sqlType ?? '').toLowerCase()
+            if (typeof val === 'string' && (field.type === 'bool' || sqlType === 'boolean')) {
                 const v = val.trim().toLowerCase()
                 if (v === 'true' || v === '1') setValues[key] = true
                 else if (v === 'false' || v === '0') setValues[key] = false
                 continue
             }
-            if (typeof val === 'string' && (field.type === 'number' || field.type === 'integer') && val.trim() !== '') {
+            const integerColumn = field.type === 'integer' || /int/.test(sqlType)
+            const realColumn = field.type === 'number' || /real|floa|doub|numeric|decimal/.test(sqlType)
+            if (typeof val === 'string' && (integerColumn || realColumn) && /^\s*-?\d+(\.\d+)?([eE][+-]?\d+)?\s*$/.test(val)) {
                 const n = Number(val)
                 // An integer past 2^53 stays text: SQLite converts it exactly for an integer column, Number() would not
-                if (Number.isFinite(n) && (field.type === 'number' || Number.isSafeInteger(n))) setValues[key] = n
+                if (Number.isFinite(n) && (!integerColumn || Number.isSafeInteger(n))) setValues[key] = n
                 continue
             }
 

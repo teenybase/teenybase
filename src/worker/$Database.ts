@@ -1,4 +1,4 @@
-import {$Table, parseJsonFields} from './$Table'
+import {$Table} from './$Table'
 import {Context} from 'hono'
 import {HTTPException} from 'hono/http-exception'
 import {decode} from '@tsndr/cloudflare-worker-jwt'
@@ -1003,7 +1003,6 @@ export class $Database<T extends $Env = $Env> extends $DatabaseRawImpl/*<T>*/{
     // region private sql
 
     private prepare<T, TRet = T[], TC extends QueryType = QueryType>(c: SQLRunContext<T, TRet, TC>) {
-        c = this._withParsedJsonFields(c, (r) => [r])
         const q = c.query
         // console.log(logSQLQuery(q))
         if (this.dryRunMode || envBool(this.c.env.RESPOND_WITH_QUERY_LOG)) {
@@ -1015,7 +1014,6 @@ export class $Database<T extends $Env = $Env> extends $DatabaseRawImpl/*<T>*/{
         return this._prepareD1Query(d1Expr, q._readOnly, c)
     }
     private transaction<T, TRet = T[][], TC extends QueryType = QueryType>(c: SQLRunTransactionContext<T, TRet, TC>) {
-        c = this._withParsedJsonFields(c, (r) => r)
         const q = c.query
         // console.log(q.map(q1 => logSQLQuery(q1)).join(';\n'))
         if (this.dryRunMode || envBool(this.c.env.RESPOND_WITH_QUERY_LOG)) {
@@ -1030,17 +1028,6 @@ export class $Database<T extends $Env = $Env> extends $DatabaseRawImpl/*<T>*/{
     // private async _rawSQL<T>(d1Expr: D1Query, onErr?: (er: any) => any, readOnly = false, c?: SQLRunContext) {
     //     return this._prepareD1Query(d1Expr, onErr, readOnly, c)
     // }
-
-    /** Parses the table's `parseJson` fields in the returned rows before `then` (and so the caller) sees them. */
-    private _withParsedJsonFields<C extends {table: $Table, then?: (r: any) => any}>(c: C, rowsOf: (r: any) => unknown[]): C {
-        const fields = c.table?.jsonParseFields
-        if(!fields?.length) return c
-        const then = c.then
-        return {...c, then: (r: any) => {
-            for (const rows of rowsOf(r)) parseJsonFields(rows, fields)
-            return then ? then(r) : r
-        }}
-    }
 
     // endregion private sql
 
