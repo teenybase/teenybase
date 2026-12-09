@@ -639,3 +639,26 @@ test('request-password-reset with email settings but no provider is a 500 before
     expect(res.status).toEqual(500)
     expect((await res.json() as any).message).toEqual('Email provider not configured')
 })
+
+test('a failed reset send frees the interval, so a retry sends', async () => {
+    const settings = codeSettings()
+    await signUpWithPassword('flaky@example.com', 'flakyuser', settings)
+    const spy = vi.mocked(EmailSendClient.prototype.sendEmail)
+    const original = spy.getMockImplementation()!
+    spy.mockImplementationOnce(async () => { throw new Error('provider down') })
+    sent = []
+    expect((await call('table/users/auth/request-password-reset', {email: 'flaky@example.com'}, {settings})).status).toEqual(200)
+    expect(sent).toEqual([])
+    spy.mockImplementation(original)
+    expect((await call('table/users/auth/request-password-reset', {email: 'flaky@example.com'}, {settings})).status).toEqual(200)
+    expect(sent.map(s => s.to)).toEqual(['flaky@example.com'])
+})
+
+test('a negative passwordResetEmailDuration means no interval', async () => {
+    const settings = codeSettings()
+    settings.tables.find((t: any) => t.name === 'users').extensions.find((e: any) => e.name === 'auth').passwordResetEmailDuration = -1
+    await signUpWithPassword('nointerval@example.com', 'nointervaluser', settings)
+    sent = []
+    for (let i = 0; i < 2; i++) expect((await call('table/users/auth/request-password-reset', {email: 'nointerval@example.com'}, {settings})).status).toEqual(200)
+    expect(sent.map(s => s.to)).toEqual(['nointerval@example.com', 'nointerval@example.com'])
+})

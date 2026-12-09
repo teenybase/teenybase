@@ -317,7 +317,11 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         if(this.mapping.emailVerified) {
             ret.verified = user.emailVerified
             if(!user.emailVerified && this.data.autoSendVerificationEmail){
-                this.c.executionCtx.waitUntil(this._requestVerification(user))
+                await this._afterResponse(this._requestVerification(user).catch((e) => {
+                    // inside emailVerifyEmailDuration the extra email is just skipped
+                    if(e instanceof HTTPException && e.message === 'Verification email already sent') return
+                    console.error(`sign-up: failed to send a verification email for table ${this.table.name}`, e)
+                }))
             }
         }
 
@@ -667,8 +671,7 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
 
         // One code email per address per interval. Claimed for every address, known or not, so the outcome carries
         // no account information. Inside the interval the previous code stays valid.
-        // todo expired internal KV rows are never deleted (every key type), so each distinct address leaves rows
-        //  behind. See issues/open/internal-kv-expired-rows-never-deleted.md in the private repo.
+        // Each distinct address leaves an expiring row; db.kv.deleteExpired() removes expired ones.
         if(settings.resendInterval > 0) {
             const claimed = await this.table.$db.kv.claim(this._kvLoginCodeSentKey(email), String(this.getTimestamp()), settings.resendInterval)
             if(!claimed) return this.c.json({sent: true})
@@ -1546,6 +1549,21 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
     }
 
     // ':' separators, like the login-code keys; the old `@..._sent_at_` markers (kept for the token's lifetime) aren't reused
+    /**
+     * One email per interval for `key`, claimed atomically before sending, so concurrent requests can't each send one.
+     * Throws 400 `message` inside the interval. Returns a function that frees the interval again (only this claim, by
+     * its nonce), for when the send fails. `seconds` unset or 0 means the 120 s default; negative means no interval.
+     * Every email generates a new token; earlier ones keep working until they expire.
+     */
+    private async _claimEmailInterval(key: string, seconds: number | undefined, message: string): Promise<(() => Promise<boolean>) | undefined> {
+        const interval = Math.ceil(seconds || 2 * 60)
+        if(interval <= 0) return undefined
+        const nonce = randomString(16)
+        const kv = this.table.$db.kv
+        if(!await kv.claim(key, JSON.stringify({n: nonce, t: this.getTimestamp()}), interval)) throw new HTTPException(400, {message})
+        return () => kv.removeIfJsonField(key, '$.n', nonce)
+    }
+
     private _kvVerificationIntervalKey = (user: UserFields)=> '@email_verification_interval:' + this.table.name + ':' + user.id
     private _kvTokenKey = (token: string)=> '@token_' + token // + this.table.name + user.id
     private _kvSessionKey = (user: {id: string}, id: string)=> '@session_' + this.table.name + user.id + '_' + id // + this.table.name + user.id
@@ -1572,46 +1590,47 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         if(!user.email) throw new HTTPException(500, {message: 'No user'})
         if(user.emailVerified) return
 
-        const emailVerifyEmailDuration = Math.ceil(this.data.emailVerifyEmailDuration || 2 * 60) // 2 min
+        const release = await this._claimEmailInterval(this._kvVerificationIntervalKey(user), this.data.emailVerifyEmailDuration, 'Verification email already sent')
+        try {
 
-        // One email per interval, claimed atomically before sending, so concurrent requests can't each send one.
-        // Every email generates a new token; earlier ones keep working until they expire.
-        const claimed = await this.table.$db.kv.claim(this._kvVerificationIntervalKey(user), String(this.getTimestamp()), emailVerifyEmailDuration)
-        if(!claimed) throw new HTTPException(400, {message: 'Verification email already sent'})
+            // const token = await this.table.$db.jwt.createJwtToken<{typ: string, cid: string}>({
+            //     id: user.id,
+            //     sub: user.email,
+            //     typ: 'verify_email',
+            //     cid: this.table.name,
+            // }, await this.jwtSecret(), this.data.emailVerifyTokenDuration || 1 * 60 * 60)
+            const token = generateUid()
 
-        // const token = await this.table.$db.jwt.createJwtToken<{typ: string, cid: string}>({
-        //     id: user.id,
-        //     sub: user.email,
-        //     typ: 'verify_email',
-        //     cid: this.table.name,
-        // }, await this.jwtSecret(), this.data.emailVerifyTokenDuration || 1 * 60 * 60)
-        const token = generateUid()
+            const email = this._requireEmail()
 
-        const email = this._requireEmail()
+            const template = this.data.emailTemplates?.verification || {}
 
-        const template = this.data.emailTemplates?.verification || {}
+            // todo move defaults out of class
+            await email.sendActionLink({
+                subject: template.subject || 'Verify your {{APP_NAME}} email',
+                tags: ['email-verification', 'table-'+this.table.name, ...(template.tags||[])],
+                to: user.email,
+                variables: {
+                    message_title: 'Email Verification',
+                    message_description: 'Thank you for joining us at {{APP_NAME}}. Click the button below to verify your email address.',
+                    message_footer: 'If you did not request this, please ignore this email.',
+                    action_text: 'Verify Email',
+                    action_link: '{{APP_URL}}/verify-email/{{TOKEN}}',
+                    ...template.variables,
+                    TOKEN: token,
+                    ...this._getEmailVars(),
+                }
+            }, {html: template.layoutHtml, text: template.layoutText})
 
-        // todo move defaults out of class
-        await email.sendActionLink({
-            subject: template.subject || 'Verify your {{APP_NAME}} email',
-            tags: ['email-verification', 'table-'+this.table.name, ...(template.tags||[])],
-            to: user.email,
-            variables: {
-                message_title: 'Email Verification',
-                message_description: 'Thank you for joining us at {{APP_NAME}}. Click the button below to verify your email address.',
-                message_footer: 'If you did not request this, please ignore this email.',
-                action_text: 'Verify Email',
-                action_link: '{{APP_URL}}/verify-email/{{TOKEN}}',
-                ...template.variables,
-                TOKEN: token,
-                ...this._getEmailVars(),
-            }
-        }, {html: template.layoutHtml, text: template.layoutText})
+            const verificationTokenKey = this._kvTokenKey(token)
+            const emailVerifyTokenDuration = this.data.emailVerifyTokenDuration || 1 * 60 * 60 // 1 hour
 
-        const verificationTokenKey = this._kvTokenKey(token)
-        const emailVerifyTokenDuration = this.data.emailVerifyTokenDuration || 1 * 60 * 60 // 1 hour
-
-        await this.table.$db.kv.set(verificationTokenKey, JSON.stringify({id: user.id, sub: user.email, typ: 'verify_email', cid: this.table.name,}), emailVerifyTokenDuration)
+            await this.table.$db.kv.set(verificationTokenKey, JSON.stringify({id: user.id, sub: user.email, typ: 'verify_email', cid: this.table.name,}), emailVerifyTokenDuration)
+        } catch (e) {
+            // nothing was sent: free the interval so a retry can send
+            await release?.().catch(err => console.error('failed to release an email interval', err))
+            throw e
+        }
         // no need to save token as the user is verified when the token is used, or the token expires.
     }
 
@@ -1636,44 +1655,45 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         if(!this.mapping.password) throw new HTTPException(500, {message: 'Invalid Configuration - password field required'})
         if(!user.email) throw new HTTPException(500, {message: 'No user'})
 
-        const passwordResetEmailDuration = Math.ceil(this.data.passwordResetEmailDuration || 2 * 60) // 2 min
+        const release = await this._claimEmailInterval(this._kvPasswordResetIntervalKey(user), this.data.passwordResetEmailDuration, 'Password reset email already sent')
+        try {
 
-        // One email per interval, claimed atomically before sending, so concurrent requests can't each send one.
-        // Every email generates a new token; earlier ones keep working until they expire.
-        const claimed = await this.table.$db.kv.claim(this._kvPasswordResetIntervalKey(user), String(this.getTimestamp()), passwordResetEmailDuration)
-        if(!claimed) throw new HTTPException(400, {message: 'Password reset email already sent'})
+            // const token = await this.table.$db.jwt.createJwtToken<{typ: string, cid: string}>({
+            //     id: user.id,
+            //     sub: user.email,
+            //     typ: 'reset_password',
+            //     cid: this.table.name,
+            // }, await this.jwtSecret(), this.data.passwordResetTokenDuration || 60 * 60)
+            const token = generateUid()
 
-        // const token = await this.table.$db.jwt.createJwtToken<{typ: string, cid: string}>({
-        //     id: user.id,
-        //     sub: user.email,
-        //     typ: 'reset_password',
-        //     cid: this.table.name,
-        // }, await this.jwtSecret(), this.data.passwordResetTokenDuration || 60 * 60)
-        const token = generateUid()
+            const email = this._requireEmail()
 
-        const email = this._requireEmail()
+            const template = this.data.emailTemplates?.passwordReset || {}
+            await email.sendActionLink({
+                subject: template.subject || 'Reset your {{APP_NAME}} password',
+                tags: ['password-reset', 'table-'+this.table.name, ...(template.tags||[])],
+                to: user.email,
+                variables: {
+                    message_title: 'Password Reset',
+                    message_description: 'Click the button below to reset the password for your {{APP_NAME}} account.',
+                    message_footer: 'If you did not request this, you can safely ignore this email.',
+                    action_text: 'Reset Password',
+                    action_link: '{{APP_URL}}/reset-password/{{TOKEN}}',
+                    ...template.variables,
+                    TOKEN: token,
+                    ...this._getEmailVars(),
+                }
+            }, {html: template.layoutHtml, text: template.layoutText})
 
-        const template = this.data.emailTemplates?.passwordReset || {}
-        await email.sendActionLink({
-            subject: template.subject || 'Reset your {{APP_NAME}} password',
-            tags: ['password-reset', 'table-'+this.table.name, ...(template.tags||[])],
-            to: user.email,
-            variables: {
-                message_title: 'Password Reset',
-                message_description: 'Click the button below to reset the password for your {{APP_NAME}} account.',
-                message_footer: 'If you did not request this, you can safely ignore this email.',
-                action_text: 'Reset Password',
-                action_link: '{{APP_URL}}/reset-password/{{TOKEN}}',
-                ...template.variables,
-                TOKEN: token,
-                ...this._getEmailVars(),
-            }
-        }, {html: template.layoutHtml, text: template.layoutText})
+            const resetTokenKey = this._kvTokenKey(token)
+            const passwordResetTokenDuration = this.data.passwordResetTokenDuration || 60 * 60 // 1 hour
 
-        const resetTokenKey = this._kvTokenKey(token)
-        const passwordResetTokenDuration = this.data.passwordResetTokenDuration || 60 * 60 // 1 hour
-
-        await this.table.$db.kv.set(resetTokenKey, JSON.stringify({id: user.id, sub: user.email, typ: 'reset_password', cid: this.table.name}), passwordResetTokenDuration)
+            await this.table.$db.kv.set(resetTokenKey, JSON.stringify({id: user.id, sub: user.email, typ: 'reset_password', cid: this.table.name}), passwordResetTokenDuration)
+        } catch (e) {
+            // nothing was sent: free the interval so a retry can send
+            await release?.().catch(err => console.error('failed to release an email interval', err))
+            throw e
+        }
     }
 
     // record should have password, passwordSalt

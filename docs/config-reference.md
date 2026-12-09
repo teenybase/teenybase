@@ -333,7 +333,7 @@ emailCode: {
     maxAttempts: 5,       // wrong guesses per code, 1-20; then the code is deleted
     resendInterval: 60,   // seconds between code emails to one address, 0-86400 (0 = no interval)
     signUp: false,        // true: the first successful code login creates the account
-    maxDailyFailures: 20, // optional: wrong codes per address per 24 h, across codes (unset = no cap)
+    maxDailyFailures: 20, // optional: code attempts per address per 24 h, across codes (unset = no cap)
 }
 ```
 
@@ -345,7 +345,7 @@ emailCode: {
 | `maxAttempts` | `number` | `5` | Wrong guesses allowed per code. When used up the code is deleted and a new one has to be requested. |
 | `resendInterval` | `number` | `60` | Minimum seconds between two code emails to the same address; must not be longer than `codeDuration`. A request inside the interval still returns `200 {sent: true}`, sends nothing and keeps the previous code valid, so show a countdown in your UI. Every new code resets the guess counter, so `0` (no interval) is not recommended. |
 | `signUp` | `boolean` | `false` | `false`: addresses without an account get no email and no account (the response is identical). `true`: anyone can request a code, and the first successful login creates the user. |
-| `maxDailyFailures` | `number` | — | Code attempts allowed per address in 24 hours, across all codes; a successful login clears the count. Every attempt is counted, for addresses with and without an account, so the count doesn't reveal accounts. When reached, every code login for that address fails with the usual `400` until the window ends, even with the right code. Unset or `0`: no cap (each new code allows `maxAttempts` more guesses). Trade-off: someone who knows an address can use it to block that user's code login for a day. |
+| `maxDailyFailures` | `number` | — | Code attempts allowed per address in 24 hours, across all codes; a successful login clears the count. Every attempt is counted, for addresses with and without an account, so the count doesn't reveal accounts. When reached, every code login for that address fails with the usual `400` until the window ends, even with the right code. Unset or `0`: no cap (each new code allows `maxAttempts` more guesses). Trade-off: someone who knows an address can use it to block that user's code login for a day. Anyone who knows an address can lock it: `maxDailyFailures + 1` requests with any digits, no code requested and no email to the owner, repeatable every day. Pair it with a per-IP rate limit and another sign-in method. |
 
 How it behaves:
 
@@ -354,7 +354,7 @@ How it behaves:
 - `login-with-code` only accepts JSON bodies (`415` otherwise) and does not set the cookie on requests marked `Sec-Fetch-Site: cross-site`, so another site cannot log your visitors into an account it controls (login CSRF). Same-site requests (another subdomain of your site, e.g. `app.example.com` calling `api.example.com`) and clients that send no `Sec-Fetch-Site` (non-browsers, Safari before 16.4) do get the cookie, so don't allow subdomains you don't control (user-content hosts, for example) in your CORS config with credentials.
 - `signUp: true` creates the user the same way OAuth first login does: through the auth extension directly, not through `insert`, so the table's `createRule` is **not** evaluated. The new row gets `email_verified = true`, a username derived from the email, `name = 'User'` (when there's an `auth_name` field), a random password (when passwords are enabled), and your field defaults for everything else (e.g. `role`). Fields that are `notNull` without a default make the first login fail, as with OAuth.
 - The email is normalised with the same rules as sign-up and login (see `normalizeEmail`), and disposable domains on `EMAIL_BLOCKLIST` are rejected.
-- There is no per-IP limit: put a [Cloudflare rate-limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/) in front of `request-login-code`. Each new code allows `maxAttempts` more guesses, so with the defaults an attacker spread over many IPs gets about 5 guesses a minute per address (each one also emails the owner). Set `maxDailyFailures` to cap wrong codes per address per day.
+- There is no per-IP limit: put a [Cloudflare rate-limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/) in front of `request-login-code`. Each new code allows `maxAttempts` more guesses, so with the defaults an attacker spread over many IPs gets about 5 guesses a minute per address (each one also emails the owner). Set `maxDailyFailures` to cap code attempts per address per day (see its trade-off above).
 - `request-login-code` answers before it looks up the account; the lookup, the code and the email run after the response. So neither the response nor its timing tells a caller whether an account exists, and delivery failures are only logged (`console.error`), never returned.
 
 **OAuth:**

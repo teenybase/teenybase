@@ -6,16 +6,17 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Breaking
 
-- `request-password-reset` answers `200 {success: true}` for every valid email, whether or not it has an account, and sends the reset email after the response. It used to answer `400 User not found` for unknown addresses and `400 Password reset email already sent` inside `passwordResetEmailDuration`, which revealed which emails are registered. Frontends that showed those messages should show a neutral "if the address has an account, we sent an email". In mock mode the reset email is only in the console now, not in the `X-Mock-Email` header, and delivery errors are logged instead of returned. With email settings but no provider it now answers `500 Email provider not configured` up front.
+- `request-password-reset` answers `200 {success: true}` for every valid email, whether or not it has an account, and sends the reset email after the response. It used to answer `400 User not found` for unknown addresses and `400 Password reset email already sent` inside `passwordResetEmailDuration`, which revealed which emails are registered. Frontends that showed those messages should show a neutral "if the address has an account, we sent an email". In mock mode the reset email is only in the console now, not in the `X-Mock-Email` header, and delivery errors are logged instead of returned. With email settings but no provider it now answers `500 Email provider not configured` up front. (Without an ExecutionContext, for example `app.request()` in tests, the work runs before the response instead, so there the mock header still appears.)
 
 ### Added
 
-- `emailCode.maxDailyFailures` (opt-in): code attempts allowed per address in 24 hours across all codes (a successful login clears the count); once reached, code login for that address fails until the window ends. Without it each new code allowed `maxAttempts` more guesses.
+- `emailCode.maxDailyFailures` (opt-in): code attempts allowed per address in 24 hours across all codes (a successful login clears the count); once reached, code login for that address fails until the window ends. Anyone who knows an address can trigger that lockout (silently, with a few requests), so pair it with a per-IP rate limit. Without it each new code allowed `maxAttempts` more guesses.
 - `db.kv.deleteExpired(limit)` deletes expired internal-KV rows (sessions, verification and reset tokens, login codes), which every read ignores but nothing removed. A partial index on `expiry` keeps it from scanning the table: `deleteExpired` creates it if it's missing, and a new setup migration (`00002_internal_kv_expiry_index.sql`) records it on the next deploy that changes the config; if you commit `migrations/`, that file shows up then. Call it from a cron job or an admin route.
 
 ### Fixed
 
-- Password reset and verification emails could each be sent several times by concurrent requests inside `passwordResetEmailDuration` / `emailVerifyEmailDuration` (the check and the marker were separate steps). The interval is now claimed atomically before sending.
+- Password reset and verification emails could each be sent several times by concurrent requests inside `passwordResetEmailDuration` / `emailVerifyEmailDuration` (the check and the marker were separate steps). The interval is now claimed atomically before sending, and freed again if the send fails.
+- A negative `passwordResetEmailDuration` / `emailVerifyEmailDuration` means no interval (as before), and the verification email sent at sign-up goes through the same after-response path as the others.
 
 ## 0.1.3 - 2026-12-08
 

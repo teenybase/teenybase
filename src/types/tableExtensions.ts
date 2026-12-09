@@ -66,10 +66,11 @@ export interface TableAuthEmailCodeSettings {
      */
     signUp?: boolean
     /**
-     * Wrong codes allowed per address in 24 hours, across all codes; once reached, every code login for that address
-     * fails (`400 Invalid or expired code`) until the window ends. Without it, each new code allows `maxAttempts` more
-     * guesses. Note the trade-off: someone who knows an address can use it to block that user's code login for a day.
-     * Unset or 0: off.
+     * Code attempts allowed per address in 24 hours, across all codes (every attempt counts, for addresses with and
+     * without an account; a successful login clears the count). Once reached, every code login for that address fails
+     * (`400 Invalid or expired code`) until the window ends. Without it, each new code allows `maxAttempts` more guesses.
+     * The trade-off: anyone who knows an address can lock its code login for a day with a few requests, silently (no
+     * email is sent) and repeatedly. Use it with a per-IP rate limit, and keep another way to sign in. Unset or 0: off.
      */
     maxDailyFailures?: number
 }
