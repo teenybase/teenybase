@@ -73,7 +73,7 @@ export default {
 | `email` | `EmailSettings` | No | — | Email provider config for verification/reset emails. See [Email Configuration](#email-configuration). |
 | `actions` | `SQLAction[]` | No | `[]` | Server-side actions callable via API. See [Actions Guide](actions-guide.md). |
 | `version` | `number` | No | — | Schema version number stamped by the CLI on each apply. Don't hand-set — the CLI tracks this across migrations. |
-| `_kvTableName` | `string` | No | `'_ddb_internal_kv'` | Internal KV table name used for tokens, rate-limit counters, etc. Rename only if it collides with one of your own tables. Expired rows (sessions, verification and reset tokens, login codes) are ignored by every read but stay in the table until deleted: call `db.kv.deleteExpired(limit)` (default 1000; returns how many it deleted, repeat while it returns `limit`) from a cron job or an admin route. An index on `expiry` keeps that cheap. |
+| `_kvTableName` | `string` | No | `'_ddb_internal_kv'` | Internal KV table name used for tokens, rate-limit counters, etc. Rename only if it collides with one of your own tables. Expired rows (sessions, verification and reset tokens, login codes) are ignored by every read but stay in the table until deleted: call `db.kv.deleteExpired(limit)` (default 1000; returns how many it deleted, repeat while it returns `limit`), for example from an admin-only route that a scheduled job calls. An index on `expiry` keeps that cheap; on an upgraded project the first call builds it, which takes longer on a large table. |
 | `disableTablesEdit` | `boolean` | No | `false` | Reserved field. Present in the schema but not currently consumed by any extension — intended as an admin-panel safety toggle but the wiring has not landed yet. Set to `false` (or omit) until implementation lands. |
 
 ---
@@ -315,7 +315,7 @@ Each auth email has its own minimum interval per address, so one person (or some
 
 | Email | Setting | Default | Inside the interval |
 |-------|---------|---------|---------------------|
-| Verification (`request-verification`, `autoSendVerificationEmail`) | `emailVerifyEmailDuration` | 120 s | `400 Verification email already sent` |
+| Verification (`request-verification`; also the automatic one at sign-up) | `emailVerifyEmailDuration` | 120 s | `request-verification`: `400 Verification email already sent`; at sign-up the extra email is just skipped |
 | Password reset (`request-password-reset`) | `passwordResetEmailDuration` | 120 s | `200`, nothing sent (the same answer as for any address) |
 | Login code (`request-login-code`) | `emailCode.resendInterval` | 60 s | `200`, nothing sent; the previous code stays valid |
 
@@ -345,7 +345,7 @@ emailCode: {
 | `maxAttempts` | `number` | `5` | Wrong guesses allowed per code. When used up the code is deleted and a new one has to be requested. |
 | `resendInterval` | `number` | `60` | Minimum seconds between two code emails to the same address; must not be longer than `codeDuration`. A request inside the interval still returns `200 {sent: true}`, sends nothing and keeps the previous code valid, so show a countdown in your UI. Every new code resets the guess counter, so `0` (no interval) is not recommended. |
 | `signUp` | `boolean` | `false` | `false`: addresses without an account get no email and no account (the response is identical). `true`: anyone can request a code, and the first successful login creates the user. |
-| `maxDailyFailures` | `number` | — | Wrong codes allowed per address in 24 hours, across all codes. When reached, every code login for that address fails with the usual `400` until the window ends, even with the right code. Unset or `0`: no cap (each new code allows `maxAttempts` more guesses). Trade-off: someone who knows an address can use it to block that user's code login for a day. |
+| `maxDailyFailures` | `number` | — | Code attempts allowed per address in 24 hours, across all codes; a successful login clears the count. Every attempt is counted, for addresses with and without an account, so the count doesn't reveal accounts. When reached, every code login for that address fails with the usual `400` until the window ends, even with the right code. Unset or `0`: no cap (each new code allows `maxAttempts` more guesses). Trade-off: someone who knows an address can use it to block that user's code login for a day. |
 
 How it behaves:
 

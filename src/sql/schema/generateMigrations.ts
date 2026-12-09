@@ -8,7 +8,7 @@ import {z} from 'zod'
 import {formatZodError} from '../../utils/zod'
 
 // User migrations start at 10000. The 0–9999 band is reserved for infra migrations recorded
-// by $Database.setup (kv=00000, identities=00001, extension-owned=0000x). Sorting _db_migrations
+// by $Database.setup (kv=00000, identities=00001, kv expiry index=00002, extension-owned=0000x). Sorting _db_migrations
 // by name therefore always puts infra before user migrations on replay.
 export const USER_MIGRATION_START = 10000
 

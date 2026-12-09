@@ -178,6 +178,8 @@ Returns `200 { "sent": true }` for any valid email, whether or not an account ex
 
 The body must be JSON (`Content-Type: application/json`, otherwise `415`): this route can set a cookie, and HTML forms cannot send JSON, so another site cannot post a form that logs your visitors into its own account. Send `code` as a string (it can start with `0`). Returns the same body as `login-password`, `{ token, refresh_token, record }`, with `email_verified` set to `true`, and also sets the auth cookie when [`authCookie`](config-reference.md#auth-cookie) is configured, except on requests the browser marks `Sec-Fetch-Site: cross-site` (those get the tokens in the body only). With `emailCode.signUp: true` the first login for an address creates the account. Every failure (wrong, expired, already used or replaced code, attempts used up, no account) returns `400 { "message": "Invalid or expired code" }`; after `emailCode.maxAttempts` wrong guesses the code is deleted and a new one must be requested.
 
+With `emailCode.maxDailyFailures` set, every code attempt for an address is counted for 24 hours (a successful login clears the count); past the cap, every attempt for that address gets the same `400 Invalid or expired code`, even with the right code.
+
 ### Other Auth Endpoints
 
 | Endpoint | Method | Body | Description |

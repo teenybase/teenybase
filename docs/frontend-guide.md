@@ -114,7 +114,8 @@ const response = await fetch(`${API}/table/users/auth/login-with-code`, {
 })
 if (!response.ok) {
     // 400 "Invalid or expired code" for a wrong, expired or used-up code (same message every time);
-    // after maxAttempts (5) wrong codes, request a new one
+    // after maxAttempts (5) wrong codes, request a new one; with emailCode.maxDailyFailures set, too many attempts
+    // lock code login for that address for up to 24 h (the message stays the same)
     showError((await response.json()).message)
 } else {
     const { token, refresh_token, record } = await response.json() // same as login-password; record.email_verified is true

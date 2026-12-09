@@ -102,7 +102,7 @@ test('expiry arguments must be positive integers (they are interpolated into SQL
 
 test('setup returns both infra entries and creates the partial expiry index', async () => {
     const entries = await kv.setup(0)
-    expect(entries.map(e => e.name)).toEqual(['00000_create_internal_kv.sql', '00001_internal_kv_expiry_index.sql'])
+    expect(entries.map(e => e.name)).toEqual(['00000_create_internal_kv.sql', '00002_internal_kv_expiry_index.sql'])
     const idx = await env.PRIMARY_DB.prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?`).bind(`idx${TABLE}_expiry`).first<{sql: string}>()
     expect(idx?.sql).toMatch(/WHERE expiry IS NOT NULL/)
 })

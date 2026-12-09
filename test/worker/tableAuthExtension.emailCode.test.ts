@@ -559,8 +559,9 @@ test('maxDailyFailures: after that many wrong codes (across codes) even a correc
     sent = []
     await requestCode('capped@example.com', settings)
     await expectInvalid(await loginWithCode('capped@example.com', sent[0].code, settings))
+    // every attempt counts (4 here: 3 wrong, then the refused correct one)
     const counter = await kvRow('@login_code_fail:users:capped@example.com')
-    expect(counter?.value).toEqual('3')
+    expect(counter?.value).toEqual('4')
     const now = Math.floor(Date.now() / 1000)
     expect(counter!.expiry).toBeGreaterThan(now + 86000)
     expect(counter!.expiry).toBeLessThanOrEqual(now + 86400 + 5)
@@ -597,4 +598,44 @@ test('request-password-reset: same answer for known and unknown addresses; the e
     const again = await call('table/users/auth/request-password-reset', {email: 'resetme@example.com'}, {settings})
     expect(again.status).toEqual(200)
     expect(sent).toEqual([])
+})
+
+test('maxDailyFailures: a successful login clears the count; unknown addresses are counted the same way', async () => {
+    const settings = codeSettings({maxDailyFailures: 3, resendInterval: 0})
+    await signUpWithPassword('clears@example.com', 'clearsuser', settings)
+    await requestCode('clears@example.com', settings)
+    const wrong = String((Number(sent[0].code) + 1) % 10 ** 6).padStart(6, '0')
+    for (let i = 0; i < 2; i++) await expectInvalid(await loginWithCode('clears@example.com', wrong, settings))
+    expect((await loginWithCode('clears@example.com', sent[0].code, settings)).status).toEqual(200)
+    expect(await kvRow('@login_code_fail:users:clears@example.com')).toBeNull()
+    // an address with no account and no code: the same counter work, so neither count nor timing marks real accounts
+    await expectInvalid(await loginWithCode('no-account-here@example.com', '123456', settings))
+    expect((await kvRow('@login_code_fail:users:no-account-here@example.com'))?.value).toEqual('1')
+})
+
+test('maxDailyFailures: concurrent attempts can not get past the cap', async () => {
+    const settings = codeSettings({maxDailyFailures: 3, resendInterval: 0})
+    await signUpWithPassword('racecap@example.com', 'racecapuser', settings)
+    await requestCode('racecap@example.com', settings)
+    const wrong = String((Number(sent[0].code) + 1) % 10 ** 6).padStart(6, '0')
+    await Promise.all(Array.from({length: 6}, () => loginWithCode('racecap@example.com', wrong, settings)))
+    // the stored code saw at most 3 attempts (the rest were refused at the cap, before the code)
+    const row = await kvRow(codeKey('racecap@example.com'))
+    expect(JSON.parse(row!.value).a).toBeLessThanOrEqual(3)
+})
+
+test('request-password-reset: concurrent requests send one email (the interval is claimed atomically)', async () => {
+    const settings = codeSettings()
+    await signUpWithPassword('racereset@example.com', 'raceresetuser', settings)
+    sent = []
+    const res = await Promise.all(Array.from({length: 5}, () => call('table/users/auth/request-password-reset', {email: 'racereset@example.com'}, {settings})))
+    expect(res.map(r => r.status)).toEqual([200, 200, 200, 200, 200])
+    expect(sent.map(s => s.to)).toEqual(['racereset@example.com'])
+})
+
+test('request-password-reset with email settings but no provider is a 500 before answering', async () => {
+    const settings = codeSettings({}, {email: {...mockEmail, mock: false}})
+    const res = await call('table/users/auth/request-password-reset', {email: 'anyone@example.com'}, {settings})
+    expect(res.status).toEqual(500)
+    expect((await res.json() as any).message).toEqual('Email provider not configured')
 })

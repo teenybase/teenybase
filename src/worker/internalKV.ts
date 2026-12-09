@@ -29,7 +29,7 @@ export class InternalKV/*<T extends $Env = $Env>*/ {
         if (version < 0) return null
         const index = `"idx${this.tableName}_expiry"`
         return {
-            name: '00001_internal_kv_expiry_index.sql',
+            name: '00002_internal_kv_expiry_index.sql',
             sql: `CREATE INDEX IF NOT EXISTS ${index} ON ${this.tn} (expiry) WHERE expiry IS NOT NULL`,
             sql_revert: `DROP INDEX IF EXISTS ${index}`,
         }
@@ -52,8 +52,8 @@ export class InternalKV/*<T extends $Env = $Env>*/ {
         // Setup only runs on deploys that change the config, so an upgraded project may not have the index yet:
         // create it here (a no-op once it exists), in the same batch as the delete.
         const index = this.previewIndexEntry(0)!
-        const q = `DELETE FROM ${this.tn} WHERE key IN (SELECT key FROM ${this.tn} WHERE expiry IS NOT NULL AND expiry <= unixepoch(CURRENT_TIMESTAMP) LIMIT ${limit}) RETURNING key`
-        const res = await this.db.rawSQLTransaction<{key: string}>([{q: index.sql, v: []}, {q, v: []}]).run()
+        const q = `DELETE FROM ${this.tn} WHERE key IN (SELECT key FROM ${this.tn} WHERE expiry IS NOT NULL AND expiry <= unixepoch(CURRENT_TIMESTAMP) LIMIT ${limit}) RETURNING 1 AS d`
+        const res = await this.db.rawSQLTransaction<{d: number}>([{q: index.sql, v: []}, {q, v: []}]).run()
         return res?.[1]?.length ?? 0
     }
 

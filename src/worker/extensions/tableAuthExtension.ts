@@ -390,15 +390,18 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         // auth is optional here; a signed-in caller can only reset their own password. todo make this configurable
         if(auth?.uid && auth.email !== email) throw new HTTPException(403, {message: 'Unauthorized'})
 
+        // Checked before answering: it doesn't depend on the account, and after the response it could only be logged
+        if(!this._requireEmail().hasProvider) throw new HTTPException(500, {message: 'Email provider not configured'})
+
         // The same answer for every valid address, sent before the lookup: the body and the response time don't tell a
         // caller whether the address has an account. The lookup, the "already sent" interval and the email run after it.
-        this.c.executionCtx.waitUntil((async () => {
+        await this._afterResponse((async () => {
             const user = await this.findUser(email, true)
             if(!user || (auth?.uid && auth.uid !== user.id)) return
             await this._requestPasswordReset(user)
         })().catch((e) => {
             // "already sent" inside passwordResetEmailDuration is expected; anything else is logged for the operator
-            if(e instanceof HTTPException && e.status === 400) return
+            if(e instanceof HTTPException && e.message === 'Password reset email already sent') return
             console.error(`request-password-reset: failed to send a reset email for table ${this.table.name}`, e)
         }))
 
@@ -615,6 +618,17 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
 
     // region Email code login
 
+    /**
+     * Runs `task` after the response (waitUntil). Without an ExecutionContext (e.g. app.request() in tests, or a direct
+     * call outside a request) it runs before returning instead, so the route still works.
+     */
+    private _afterResponse(task: Promise<unknown>): Promise<unknown> | undefined {
+        let ctx: {waitUntil(promise: Promise<unknown>): void} | undefined
+        try { ctx = this.c.executionCtx } catch { ctx = undefined }
+        if(ctx) { ctx.waitUntil(task); return undefined }
+        return task
+    }
+
     private _emailCodeSettings() {
         const ec = this.data.emailCode
         if(!ec?.enabled) throw new HTTPException(404, {message: 'Email code login is not enabled'})
@@ -660,7 +674,7 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
             if(!claimed) return this.c.json({sent: true})
         }
 
-        this.c.executionCtx.waitUntil(this._sendLoginCode(email, settings).catch((e) => {
+        await this._afterResponse(this._sendLoginCode(email, settings).catch((e) => {
             // Not surfaced to the client on purpose (see above). Logged for the operator.
             console.error(`request-login-code: failed to issue a login code for table ${this.table.name}`, e)
         }))
@@ -736,8 +750,10 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         const kv = this.table.$db.kv
         const key = this._kvLoginCodeKey(email)
         const failKey = this._kvLoginCodeFailKey(email)
-        // Daily cap on wrong codes across all codes (opt-in): checked before the code, so a locked address can't keep guessing
-        if(settings.maxDailyFailures > 0 && Number(await kv.get(failKey) ?? 0) >= settings.maxDailyFailures) throw invalid()
+        // Daily cap across codes (opt-in): every attempt is counted, atomically and before the code is looked at, for known
+        // and unknown addresses alike (so neither the count nor the timing depends on the account), and a successful login
+        // clears it. Concurrent attempts can't get past the cap: each one gets its own count from the single UPSERT.
+        if(settings.maxDailyFailures > 0 && await kv.incrementCounter(failKey, 24 * 60 * 60) > settings.maxDailyFailures) throw invalid()
         // Count the attempt before comparing, in one statement: concurrent guesses cannot get past maxAttempts.
         const raw = await kv.incrementJsonField(key, '$.a', settings.maxAttempts)
         let stored: LoginCodeRecord | null = null
@@ -746,7 +762,7 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
             // Same work as a wrong code (one statement + one HMAC), so a caller cannot tell "no code stored for this
             // address" (which can mean "no account") from "wrong code" by the response time.
             await this._loginCodeHash(email, '', code)
-            if(raw) this.c.executionCtx.waitUntil(kv.remove(key).catch(e => { // unparseable row: drop it
+            if(raw) await this._afterResponse(kv.remove(key).catch(e => { // unparseable row: drop it
                 console.error('login-with-code: failed to delete an unparseable code row', e)
             }))
             throw invalid()
@@ -757,14 +773,14 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
             // Last attempt used: delete the code (only if it is still this one) so a new one must be requested.
             // incrementJsonField already refuses further attempts, so this is cleanup and runs after the response:
             // awaiting it would make the last wrong guess slower only when a code exists, i.e. leak that it does.
-            if(stored.a >= settings.maxAttempts) this.c.executionCtx.waitUntil(kv.removeIfJsonField(key, '$.n', stored.n).catch(e => {
+            if(stored.a >= settings.maxAttempts) await this._afterResponse(kv.removeIfJsonField(key, '$.n', stored.n).catch(e => {
                 console.error('login-with-code: failed to delete a used-up code', e)
             }))
-            if(settings.maxDailyFailures > 0) await kv.incrementCounter(failKey, 24 * 60 * 60)
             throw invalid()
         }
         // Consume. If another request consumed it (or a new code replaced it) since our increment, this one loses.
         if(!await kv.removeIfJsonField(key, '$.n', stored.n)) throw invalid()
+        if(settings.maxDailyFailures > 0) await this._afterResponse(kv.remove(failKey).catch(e => console.error('login-with-code: failed to clear the failure count', e)))
 
 
         // The account was deleted, or signUp turned off, after the code was sent: same answer as a wrong code.
@@ -1529,10 +1545,11 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         return undefined
     }
 
-    private _kvVerificationSentKey = (user: UserFields)=> '@email_verification_sent_at_' + this.table.name + user.id
+    // ':' separators, like the login-code keys; the old `@..._sent_at_` markers (kept for the token's lifetime) aren't reused
+    private _kvVerificationIntervalKey = (user: UserFields)=> '@email_verification_interval:' + this.table.name + ':' + user.id
     private _kvTokenKey = (token: string)=> '@token_' + token // + this.table.name + user.id
     private _kvSessionKey = (user: {id: string}, id: string)=> '@session_' + this.table.name + user.id + '_' + id // + this.table.name + user.id
-    private _kvPasswordResetSentKey = (user: UserFields)=> '@password_reset_sent_at_' + this.table.name + user.id
+    private _kvPasswordResetIntervalKey = (user: UserFields)=> '@password_reset_interval:' + this.table.name + ':' + user.id
 
     // todo: not transactional with the password update — if this fails, old sessions survive until JWT expiry
     private async _invalidateAllUserSessions(userId: string, exceptSessionId?: string) {
@@ -1555,16 +1572,12 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         if(!user.email) throw new HTTPException(500, {message: 'No user'})
         if(user.emailVerified) return
 
-        const verificationKey = this._kvVerificationSentKey(user)
-        const emailVerifyEmailDuration = this.data.emailVerifyEmailDuration || 2 * 60 // 2 min
+        const emailVerifyEmailDuration = Math.ceil(this.data.emailVerifyEmailDuration || 2 * 60) // 2 min
 
-        // this check is to prevent sending verification email too often
-        // every email will generate and send a new token but previous ones will still keep working
-        const res = await this.table.$db.kv.get<number>(verificationKey, '(unixepoch(CURRENT_TIMESTAMP) - unixepoch(value))')
-        if(res !== null && res < emailVerifyEmailDuration-1){
-            // throw new Error('Verification email already sent') // todo better error for frontend
-            throw new HTTPException(400, {message: 'Verification email already sent'})
-        }
+        // One email per interval, claimed atomically before sending, so concurrent requests can't each send one.
+        // Every email generates a new token; earlier ones keep working until they expire.
+        const claimed = await this.table.$db.kv.claim(this._kvVerificationIntervalKey(user), String(this.getTimestamp()), emailVerifyEmailDuration)
+        if(!claimed) throw new HTTPException(400, {message: 'Verification email already sent'})
 
         // const token = await this.table.$db.jwt.createJwtToken<{typ: string, cid: string}>({
         //     id: user.id,
@@ -1598,11 +1611,7 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         const verificationTokenKey = this._kvTokenKey(token)
         const emailVerifyTokenDuration = this.data.emailVerifyTokenDuration || 1 * 60 * 60 // 1 hour
 
-        // await this.table.$db.kv.setSql(verificationKey, 'CURRENT_TIMESTAMP')
-        await this.table.$db.kv.setMultiple({
-            [verificationKey]: {sql: 'CURRENT_TIMESTAMP'},
-            [verificationTokenKey]: JSON.stringify({id: user.id, sub: user.email, typ: 'verify_email', cid: this.table.name,}),
-        }, emailVerifyTokenDuration)
+        await this.table.$db.kv.set(verificationTokenKey, JSON.stringify({id: user.id, sub: user.email, typ: 'verify_email', cid: this.table.name,}), emailVerifyTokenDuration)
         // no need to save token as the user is verified when the token is used, or the token expires.
     }
 
@@ -1627,14 +1636,12 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         if(!this.mapping.password) throw new HTTPException(500, {message: 'Invalid Configuration - password field required'})
         if(!user.email) throw new HTTPException(500, {message: 'No user'})
 
-        const resetKey = this._kvPasswordResetSentKey(user)
-        const passwordResetEmailDuration = this.data.passwordResetEmailDuration || 2 * 60 // 2 min
+        const passwordResetEmailDuration = Math.ceil(this.data.passwordResetEmailDuration || 2 * 60) // 2 min
 
-        // every email will generate and send a new token but previous ones will still keep working
-        const res = await this.table.$db.kv.get<number>(resetKey, '(unixepoch(CURRENT_TIMESTAMP) - unixepoch(value))')
-        if(res !== null && res < passwordResetEmailDuration-1){
-            throw new HTTPException(400, {message: 'Password reset email already sent'})
-        }
+        // One email per interval, claimed atomically before sending, so concurrent requests can't each send one.
+        // Every email generates a new token; earlier ones keep working until they expire.
+        const claimed = await this.table.$db.kv.claim(this._kvPasswordResetIntervalKey(user), String(this.getTimestamp()), passwordResetEmailDuration)
+        if(!claimed) throw new HTTPException(400, {message: 'Password reset email already sent'})
 
         // const token = await this.table.$db.jwt.createJwtToken<{typ: string, cid: string}>({
         //     id: user.id,
@@ -1666,10 +1673,7 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         const resetTokenKey = this._kvTokenKey(token)
         const passwordResetTokenDuration = this.data.passwordResetTokenDuration || 60 * 60 // 1 hour
 
-        await this.table.$db.kv.setMultiple({
-            [resetKey]: {sql: 'CURRENT_TIMESTAMP'},
-            [resetTokenKey]: JSON.stringify({id: user.id, sub: user.email, typ: 'reset_password', cid: this.table.name}),
-        }, passwordResetTokenDuration)
+        await this.table.$db.kv.set(resetTokenKey, JSON.stringify({id: user.id, sub: user.email, typ: 'reset_password', cid: this.table.name}), passwordResetTokenDuration)
     }
 
     // record should have password, passwordSalt
