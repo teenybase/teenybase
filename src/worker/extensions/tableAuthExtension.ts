@@ -617,6 +617,7 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
             maxAttempts: ec.maxAttempts ?? 5,
             resendInterval: ec.resendInterval ?? 60,
             signUp: ec.signUp ?? false,
+            maxDailyFailures: ec.maxDailyFailures ?? 0,
         }
     }
 
@@ -726,6 +727,9 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
 
         const kv = this.table.$db.kv
         const key = this._kvLoginCodeKey(email)
+        const failKey = this._kvLoginCodeFailKey(email)
+        // Daily cap on wrong codes across all codes (opt-in): checked before the code, so a locked address can't keep guessing
+        if(settings.maxDailyFailures > 0 && Number(await kv.get(failKey) ?? 0) >= settings.maxDailyFailures) throw invalid()
         // Count the attempt before comparing, in one statement: concurrent guesses cannot get past maxAttempts.
         const raw = await kv.incrementJsonField(key, '$.a', settings.maxAttempts)
         let stored: LoginCodeRecord | null = null
@@ -748,13 +752,12 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
             if(stored.a >= settings.maxAttempts) this.c.executionCtx.waitUntil(kv.removeIfJsonField(key, '$.n', stored.n).catch(e => {
                 console.error('login-with-code: failed to delete a used-up code', e)
             }))
+            if(settings.maxDailyFailures > 0) await kv.incrementCounter(failKey, 24 * 60 * 60)
             throw invalid()
         }
         // Consume. If another request consumed it (or a new code replaced it) since our increment, this one loses.
         if(!await kv.removeIfJsonField(key, '$.n', stored.n)) throw invalid()
 
-        // todo no lockout across codes: each new code allows maxAttempts more guesses (5 per resendInterval per
-        //  address with the defaults). Known limitation, docs/security.md; tracked as email-code-cross-code-lockout.
 
         // The account was deleted, or signUp turned off, after the code was sent: same answer as a wrong code.
         const signedIn = await this._signInProvenEmail(email, 'email-code', {}, settings.signUp)
@@ -789,6 +792,7 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
     // ':' separators: table names cannot contain ':', so the key types and tables can never collide.
     private _kvLoginCodeKey = (email: string)=> '@login_code:' + this.table.name + ':' + email
     private _kvLoginCodeSentKey = (email: string)=> '@login_code_sent:' + this.table.name + ':' + email
+    private _kvLoginCodeFailKey = (email: string)=> '@login_code_fail:' + this.table.name + ':' + email
 
     // endregion Email code login
 

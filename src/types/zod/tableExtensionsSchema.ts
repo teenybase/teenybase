@@ -25,6 +25,7 @@ export const tableAuthEmailCodeSchema = z.object({
     maxAttempts: z.number().int().min(1).max(20).optional(),
     resendInterval: z.number().int().min(0).max(86400).optional(),
     signUp: z.boolean().optional(),
+    maxDailyFailures: z.number().int().min(0).optional(),
 }).refine(v => (v.resendInterval ?? 60) <= (v.codeDuration ?? 600), {
     // Otherwise a code can expire while its address still cannot request a new one.
     message: 'resendInterval must not be longer than codeDuration',

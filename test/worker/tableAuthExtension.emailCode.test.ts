@@ -546,3 +546,32 @@ test('the stored code hash is keyed with the global + table JWT secret, not the 
     expect(h).toEqual(await hmacSha256Hex(settings.jwtSecret + auth.jwtSecret, message))
     expect(h).not.toEqual(await hmacSha256Hex(auth.jwtSecret, message))
 })
+
+test('maxDailyFailures: after that many wrong codes (across codes) even a correct new code fails until the window ends', async () => {
+    const settings = codeSettings({maxDailyFailures: 3, resendInterval: 0})
+    await signUpWithPassword('capped@example.com', 'cappeduser', settings)
+    await requestCode('capped@example.com', settings)
+    const wrong = (c: string) => String((Number(c) + 1) % 10 ** c.length).padStart(c.length, '0')
+    for (let i = 0; i < 2; i++) await expectInvalid(await loginWithCode('capped@example.com', wrong(sent[0].code), settings))
+    sent = []
+    await requestCode('capped@example.com', settings) // a new code doesn't reset the daily count
+    await expectInvalid(await loginWithCode('capped@example.com', wrong(sent[0].code), settings))
+    sent = []
+    await requestCode('capped@example.com', settings)
+    await expectInvalid(await loginWithCode('capped@example.com', sent[0].code, settings))
+    const counter = await kvRow('@login_code_fail:users:capped@example.com')
+    expect(counter?.value).toEqual('3')
+    const now = Math.floor(Date.now() / 1000)
+    expect(counter!.expiry).toBeGreaterThan(now + 86000)
+    expect(counter!.expiry).toBeLessThanOrEqual(now + 86400 + 5)
+})
+
+test('without maxDailyFailures a correct code still works after wrong ones, and nothing is counted', async () => {
+    const settings = codeSettings({resendInterval: 0})
+    await signUpWithPassword('uncapped@example.com', 'uncappeduser', settings)
+    await requestCode('uncapped@example.com', settings)
+    const wrong = String((Number(sent[0].code) + 1) % 10 ** 6).padStart(6, '0')
+    for (let i = 0; i < 3; i++) await expectInvalid(await loginWithCode('uncapped@example.com', wrong, settings))
+    expect((await loginWithCode('uncapped@example.com', sent[0].code, settings)).status).toEqual(200)
+    expect(await kvRow('@login_code_fail:users:uncapped@example.com')).toBeNull()
+})
