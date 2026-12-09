@@ -2,6 +2,12 @@
 
 All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) with the usual 0.x caveat that minor versions may break the API.
 
+## Unreleased
+
+### Added
+
+- `db.kv.deleteExpired(limit)` deletes expired internal-KV rows (sessions, verification and reset tokens, login codes), which every read ignores but nothing removed. A new setup migration (`00001_internal_kv_expiry_index.sql`, applied on the next deploy) adds a partial index on `expiry` so it doesn't scan the table. Call it from a cron job or an admin route.
+
 ## 0.1.3 - 2026-12-08
 
 ### Breaking

@@ -216,13 +216,13 @@ export class $Database<T extends $Env = $Env> extends $DatabaseRawImpl/*<T>*/{
                 const msg = e instanceof Error ? e.message : String(e)
                 throw new HTTPException(500, {message: `[setup:${source}] ${msg}`})
             })
-        const results = await Promise.all<Omit<DBMigration, 'id'> | null | void | $Table<T>>([
+        const results = await Promise.all<Omit<DBMigration, 'id'> | Omit<DBMigration, 'id'>[] | null | void | $Table<T>>([
             tag('kv', () => this.kv.setup(version)),
             tag('identities', () => this.identities?.setup(version) ?? null),
             ...this.extensions.map(e => tag(`extension:${e.constructor.name}`, () => e.setup ? e.setup(version) : null)),
             ...this.settings.tables.map(t => tag(`table:${t.name}`, () => this.table(t.name).setup(version)))
         ])
-        const infraEntries = results.filter(
+        const infraEntries = results.flat().filter(
             (r): r is Omit<DBMigration, 'id'> =>
                 !!r && typeof r === 'object' && 'name' in r && 'sql' in r
         )

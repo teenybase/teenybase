@@ -99,3 +99,23 @@ test('expiry arguments must be positive integers (they are interpolated into SQL
         await expect(kv.incrementCounter('x', bad)).rejects.toThrow(/positive integer/)
     }
 })
+
+test('setup returns both infra entries and creates the partial expiry index', async () => {
+    const entries = await kv.setup(0)
+    expect(entries.map(e => e.name)).toEqual(['00000_create_internal_kv.sql', '00001_internal_kv_expiry_index.sql'])
+    const idx = await env.PRIMARY_DB.prepare(`SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?`).bind(`idx${TABLE}_expiry`).first<{sql: string}>()
+    expect(idx?.sql).toMatch(/WHERE expiry IS NOT NULL/)
+})
+
+test('deleteExpired removes only expired rows, at most limit per call, and uses the index', async () => {
+    await kv.set('keep-forever', 'a')
+    await kv.set('keep-live', 'b', 60)
+    for (let i = 0; i < 5; i++) { await kv.set('old' + i, 'x', 60); await expire('old' + i) }
+    expect(await kv.deleteExpired(3)).toEqual(3)
+    expect(await kv.deleteExpired(3)).toEqual(2)
+    expect(await kv.deleteExpired(3)).toEqual(0)
+    const left = (await env.PRIMARY_DB.prepare(`SELECT key FROM "${TABLE}" ORDER BY key`).all<{key: string}>()).results.map(r => r.key)
+    expect(left).toEqual(['keep-forever', 'keep-live'])
+    const plan = (await env.PRIMARY_DB.prepare(`EXPLAIN QUERY PLAN SELECT key FROM "${TABLE}" WHERE expiry IS NOT NULL AND expiry <= unixepoch(CURRENT_TIMESTAMP) LIMIT 10`).all<{detail: string}>()).results.map(r => r.detail).join(' | ')
+    expect(plan).toMatch(/USING (COVERING )?INDEX idx/)
+})

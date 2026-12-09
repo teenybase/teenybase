@@ -21,11 +21,37 @@ export class InternalKV/*<T extends $Env = $Env>*/ {
         }
     }
 
-    async setup(version: number): Promise<Omit<DBMigration, 'id'> | null> {
-        const entry = this.previewEntry(version)
-        if (!entry) return null
-        await this.db.rawSQL({q: entry.sql, v: []}).run()
-        return entry
+    /**
+     * Second infra entry: a partial index on `expiry` (only rows that expire), so {@link deleteExpired} doesn't scan the
+     * table. Its own name, since an applied entry's SQL can't change (`00000` is recorded in `_db_migrations`).
+     */
+    previewIndexEntry(version: number): Omit<DBMigration, 'id'> | null {
+        if (version < 0) return null
+        const index = `"idx${this.tableName}_expiry"`
+        return {
+            name: '00001_internal_kv_expiry_index.sql',
+            sql: `CREATE INDEX IF NOT EXISTS ${index} ON ${this.tn} (expiry) WHERE expiry IS NOT NULL`,
+            sql_revert: `DROP INDEX IF EXISTS ${index}`,
+        }
+    }
+
+    async setup(version: number): Promise<Omit<DBMigration, 'id'>[]> {
+        const entries = [this.previewEntry(version), this.previewIndexEntry(version)].filter((e): e is Omit<DBMigration, 'id'> => !!e)
+        for (const entry of entries) await this.db.rawSQL({q: entry.sql, v: []}).run()
+        return entries
+    }
+
+    /**
+     * Deletes up to `limit` rows whose expiry has passed (sessions, verification and reset tokens, login codes and
+     * their markers are never deleted otherwise; every read already ignores them). Returns how many were deleted. Uses
+     * the expiry index from {@link previewIndexEntry}; call it from a cron or an admin route, repeating while it returns
+     * `limit`.
+     */
+    async deleteExpired(limit = 1000): Promise<number> {
+        if (!Number.isInteger(limit) || limit <= 0) throw new Error(`InternalKV.deleteExpired: limit must be a positive integer, got ${limit}`)
+        const q = `DELETE FROM ${this.tn} WHERE key IN (SELECT key FROM ${this.tn} WHERE expiry IS NOT NULL AND expiry <= unixepoch(CURRENT_TIMESTAMP) LIMIT ${limit}) RETURNING key`
+        const res = await this.db.rawSQL<{key: string}>({q, v: []}).run()
+        return res?.length ?? 0
     }
 
     async get<T extends string|number = string>(key: string, field?: string) {

@@ -39,12 +39,12 @@ export class $DatabaseNode extends $DatabaseRawImpl {
                 err.message = `[setup:${source}] ${err.message}`
                 throw err
             })
-        const results = await Promise.all<Omit<DBMigration, 'id'> | null | void>([
+        const results = await Promise.all<Omit<DBMigration, 'id'> | Omit<DBMigration, 'id'>[] | null | void>([
             tag('kv', () => this.kv.setup(0)),
             tag('migrationHelper', () => this.migrationHelper.setup(0)),
             tag('identities', () => this.identities?.setup(0) ?? null),
         ])
-        const infraEntries = results.filter(
+        const infraEntries = results.flat().filter(
             (r): r is Omit<DBMigration, 'id'> =>
                 !!r && typeof r === 'object' && 'name' in r && 'sql' in r
         )
