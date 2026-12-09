@@ -164,7 +164,7 @@ Error messages and fixes for the teenybase CLI, local development, deploys to Cl
 
 **`Email not configured` (501)** — `request-verification` / `request-password-reset` need an email provider and there is no `email` section in teenybase.ts. Add a Resend, Mailgun or Cloudflare Email Service config. Without one, users can't verify their email, so `change-password` (which needs a verified email) also stays unavailable.
 
-**`Verification/reset email already sent`** — Rate limited (2 min cooldown). Wait and retry.
+**`Verification email already sent`** — Rate limited (`emailVerifyEmailDuration`, 2 min by default). Wait and retry. `request-password-reset` doesn't answer this: it always returns `{success: true}` and sends nothing inside `passwordResetEmailDuration`.
 
 ---
 

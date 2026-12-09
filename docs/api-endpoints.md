@@ -184,7 +184,7 @@ The body must be JSON (`Content-Type: application/json`, otherwise `415`): this 
 |----------|--------|------|-------------|
 | `/auth/refresh-token` | POST | `{ "refresh_token": "..." }` + `Authorization` header | Refresh an expired token |
 | `/auth/change-password` | POST | `{ "password": "new", "passwordCurrent": "old" }` (plus `passwordConfirm` when `passwordConfirmSuffix` is set) | Change password (requires auth with a verified email). `passwordCurrent` is required unless `passwordCurrentSuffix: ''`. Only the password is written; any other field in the body is ignored. Ends the user's other sessions. |
-| `/auth/request-password-reset` | POST | `{ "email": "..." }` | Request password reset email |
+| `/auth/request-password-reset` | POST | `{ "email": "..." }` | Request a password reset email. Always `200 { "success": true }` for a valid email, account or not; the email goes out after the response, to existing accounts only, at most once per `passwordResetEmailDuration` |
 | `/auth/confirm-password-reset` | POST | `{ "token": "...", "password": "new" }` (plus `passwordConfirm` when `passwordConfirmSuffix` is set) | Confirm reset with token. Signs the user in and ends their other sessions. |
 | `/auth/request-verification` | POST | `{ "email": "..." }` | Request email verification |
 | `/auth/confirm-verification` | POST | `{ "token": "..." }` | Confirm email with token |

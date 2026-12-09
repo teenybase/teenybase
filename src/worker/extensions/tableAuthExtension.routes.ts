@@ -118,7 +118,7 @@ export function setupTableAuthExtensionRoutes(this: TableAuthExtension){
             }
         }),
         '/auth/request-password-reset': ()=>({
-            description: 'Request password reset. Sends an email to the user with a token to reset the password. (doesn\'t require login)',
+            description: 'Request password reset. Always returns {success: true} for a valid email, whether or not an account exists; the reset email is sent after the response, to existing accounts only, and at most once per passwordResetEmailDuration. (doesn\'t require login)',
             request: {
                 body: {
                     required: true,

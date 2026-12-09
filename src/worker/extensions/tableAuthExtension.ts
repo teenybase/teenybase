@@ -386,13 +386,21 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         const record = recordToSqlValues(data)
         const email = this._parseEmail(record)
 
-        const user = await this.findUser(email, true)
-        if(!user) throw new HTTPException(400, {message: 'User not found'})
         const auth = this.jc.globals.auth
-        // auth is optional here. todo make this configurable
-        if(auth?.uid && (auth.uid !== user.id || auth.email !== email)) throw new HTTPException(403, {message: 'Unauthorized'})
+        // auth is optional here; a signed-in caller can only reset their own password. todo make this configurable
+        if(auth?.uid && auth.email !== email) throw new HTTPException(403, {message: 'Unauthorized'})
 
-        await this._requestPasswordReset(user)
+        // The same answer for every valid address, sent before the lookup: the body and the response time don't tell a
+        // caller whether the address has an account. The lookup, the "already sent" interval and the email run after it.
+        this.c.executionCtx.waitUntil((async () => {
+            const user = await this.findUser(email, true)
+            if(!user || (auth?.uid && auth.uid !== user.id)) return
+            await this._requestPasswordReset(user)
+        })().catch((e) => {
+            // "already sent" inside passwordResetEmailDuration is expected; anything else is logged for the operator
+            if(e instanceof HTTPException && e.status === 400) return
+            console.error(`request-password-reset: failed to send a reset email for table ${this.table.name}`, e)
+        }))
 
         return this.c.json({success: true})
     }

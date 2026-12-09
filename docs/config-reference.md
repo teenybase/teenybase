@@ -305,9 +305,19 @@ Adds authentication endpoints to a table — sign-up, login, password reset, ema
 | `normalizeEmail` | `boolean` | `true` | Lowercase, trim, punycode domains, provider-specific rules (gmail: remove dots/plus-addressing). |
 | `passwordResetTokenDuration` | `number` | `3600` | Reset token validity in seconds. |
 | `emailVerifyTokenDuration` | `number` | `3600` | Verification token validity in seconds. |
-| `passwordResetEmailDuration` | `number` | `120` | Min interval between reset emails (seconds). |
-| `emailVerifyEmailDuration` | `number` | `120` | Min interval between verification emails (seconds). |
+| `passwordResetEmailDuration` | `number` | `120` | Min interval between reset emails to one user (seconds); see [email intervals](#email-intervals). |
+| `emailVerifyEmailDuration` | `number` | `120` | Min interval between verification emails to one user (seconds); see [email intervals](#email-intervals). |
 | `emailTemplates` | `object` | — | Custom templates for `verification`, `passwordReset` and `loginCode`. See below. |
+
+#### Email intervals
+
+Each auth email has its own minimum interval per address, so one person (or someone using their address) can't trigger a flood of emails or use up your email provider's sending quota (providers limit the whole account, not each recipient):
+
+| Email | Setting | Default | Inside the interval |
+|-------|---------|---------|---------------------|
+| Verification (`request-verification`, `autoSendVerificationEmail`) | `emailVerifyEmailDuration` | 120 s | `400 Verification email already sent` |
+| Password reset (`request-password-reset`) | `passwordResetEmailDuration` | 120 s | `200`, nothing sent (the same answer as for any address) |
+| Login code (`request-login-code`) | `emailCode.resendInterval` | 60 s | `200`, nothing sent; the previous code stays valid |
 
 **Email code login (passwordless):**
 
@@ -916,7 +926,7 @@ Provider precedence is `mailgun > resend > cloudflare` — if more than one is c
 |----------|------|---------|---------|-------------|
 | `from` | `string` | Yes | — | Sender email address. |
 | `variables` | `object` | Yes | — | Template variables available in all emails. See below. |
-| `mock` | `boolean` | No | `false` | Log emails to console instead of sending (recipient, subject and the plain-text body). Useful for development. Also stores the rendered html/text in the `X-Mock-Email` response header, except for emails sent after the response (login codes), which only appear in the console. |
+| `mock` | `boolean` | No | `false` | Log emails to console instead of sending (recipient, subject and the plain-text body). Useful for development. Also stores the rendered html/text in the `X-Mock-Email` response header, except for emails sent after the response (login codes, password reset), which only appear in the console. |
 | `tags` | `string[]` | No | — | Email tags for tracking/filtering in your provider. Ignored by Cloudflare (binding has no tag field). |
 | `mailgun` | `object` | No | — | Mailgun provider config. |
 | `resend` | `object` | No | — | Resend provider config. |

@@ -733,22 +733,9 @@ test('request-password-reset → confirm-password-reset (full flow with mock ema
     const reqBody = await reqRes.json() as any
     expect(reqBody.success).toEqual(true)
 
-    // Verify mock email was "sent" with correct content via X-Mock-Email header
-    const mockEmail = JSON.parse(reqRes.headers.get('X-Mock-Email')!)
-    expect(mockEmail.to).toEqual(userEmail)
-    expect(mockEmail.subject).toContain('Reset')
-    expect(mockEmail.html).toContain('reset') // action link contains reset path
-    // Plain-text body is rendered alongside html
-    expect(mockEmail.text).toBeTruthy()
-    expect(mockEmail.text).not.toBe(mockEmail.html)
-    expect(mockEmail.text).toContain('Reset Password')
-    expect(mockEmail.text).toContain('/reset-password/')
-
-    // Find the token in KV
-    const kvRows = await env.PRIMARY_DB.prepare(
-        `SELECT key, value FROM "_ddb_internal_kv" WHERE key LIKE '@token_%' AND value LIKE '%reset_password%' AND value LIKE '%${userId}%'`
-    ).all()
-    expect(kvRows.results.length).toBeGreaterThanOrEqual(1)
+    // The email (and its token) are created after the response: wait for the token in KV. The email's content is
+    // tested in tableAuthExtension.emailCode.test.ts, which captures emails sent after the response.
+    const kvRows = await waitForResetTokens(userId, 1)
     const kvRow = kvRows.results[kvRows.results.length - 1] as any
     const token = kvRow.key.replace('@token_', '')
     const tokenData = JSON.parse(kvRow.value)
@@ -789,7 +776,7 @@ test('request-password-reset → confirm-password-reset (full flow with mock ema
     expect((await oldLoginRes.json() as any).message).toEqual('Invalid username or password')
 })
 
-test('request-password-reset throttles repeated requests', async () => {
+test('request-password-reset: a repeated request inside the interval answers the same and sends nothing', async () => {
     await createUser({})
 
     // First request should succeed
@@ -799,14 +786,18 @@ test('request-password-reset throttles repeated requests', async () => {
     })
     expect(res1.status).toEqual(200)
 
-    // Second request within 2 minutes should be throttled
+    const userId = (await env.PRIMARY_DB.prepare(`SELECT id FROM users WHERE email = ?`).bind('admin@example.com').first<any>()).id
+    await waitForResetTokens(userId, 1)
+
+    // A second request within passwordResetEmailDuration answers the same but sends nothing (no second token)
     const res2 = await fetchWithEmail(`table/users/auth/request-password-reset`, {
         method: 'POST',
         body: JSON.stringify({email: 'admin@example.com'}),
     })
-    expect(res2.status).toEqual(400)
-    const body2 = await res2.json() as any
-    expect(body2.message).toEqual('Password reset email already sent')
+    expect(res2.status).toEqual(200)
+    expect(await res2.json()).toEqual({success: true})
+    await new Promise(r => setTimeout(r, 300))
+    expect((await waitForResetTokens(userId, 1)).results.length).toEqual(1)
 })
 
 test('confirm-password-reset with invalid token', async () => {
@@ -977,3 +968,15 @@ test('action guard rejects unauthenticated user', async () => {
     })
     expect(res.status).toEqual(403)
 })
+
+/** Reset tokens for a user, waiting (up to ~3 s) until at least `min` exist: the reset email is sent after the response. */
+async function waitForResetTokens(userId: string, min: number) {
+    for (let i = 0; i < 60; i++) {
+        const rows = await env.PRIMARY_DB.prepare(
+            `SELECT key, value FROM "_ddb_internal_kv" WHERE key LIKE '@token_%' AND value LIKE '%reset_password%' AND value LIKE ?`
+        ).bind(`%${userId}%`).all()
+        if (rows.results.length >= min) return rows
+        await new Promise(r => setTimeout(r, 50))
+    }
+    throw new Error(`no reset token for ${userId} after waiting`)
+}

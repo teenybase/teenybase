@@ -109,7 +109,12 @@ describe('onSignIn is called on every sign-in path with the right arguments', ()
         const up = await post('users/auth/sign-up', signUpBody('hook-reset@example.com', 'hookreset'))
         const id = ((await up.json()) as any).record.id
         expect((await post('users/auth/request-password-reset', {email: 'hook-reset@example.com'})).status).toEqual(200)
-        const row = await db().prepare(`SELECT key FROM "_ddb_internal_kv" WHERE key LIKE '@token_%' AND value LIKE '%reset_password%' AND value LIKE ?`).bind(`%${id}%`).first<any>()
+        // the reset email (and its token) are created after the response
+        let row: any = null
+        for (let i = 0; i < 60 && !row; i++) {
+            row = await db().prepare(`SELECT key FROM "_ddb_internal_kv" WHERE key LIKE '@token_%' AND value LIKE '%reset_password%' AND value LIKE ?`).bind(`%${id}%`).first<any>()
+            if (!row) await new Promise(r => setTimeout(r, 50))
+        }
         const res = await post('users/auth/confirm-password-reset', {token: row.key.replace('@token_', ''), password: 'new-pass-1234', passwordConfirm: 'new-pass-1234'}, 'record')
         expect(res.status).toEqual(200)
         expect((await events()).map(e => [e.provider, e.created, e.user.id])).toEqual([['email', false, id]])

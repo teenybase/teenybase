@@ -575,3 +575,26 @@ test('without maxDailyFailures a correct code still works after wrong ones, and 
     expect((await loginWithCode('uncapped@example.com', sent[0].code, settings)).status).toEqual(200)
     expect(await kvRow('@login_code_fail:users:uncapped@example.com')).toBeNull()
 })
+
+// request-password-reset answers the same for every valid address (no account enumeration) and sends after the response
+test('request-password-reset: same answer for known and unknown addresses; the email goes out after the response, once per interval', async () => {
+    const settings = codeSettings()
+    await signUpWithPassword('resetme@example.com', 'resetmeuser', settings)
+    sent = []
+    const known = await call('table/users/auth/request-password-reset', {email: 'resetme@example.com'}, {settings})
+    expect(known.status).toEqual(200)
+    expect(await known.json()).toEqual({success: true})
+    expect(sent.map(s => s.to)).toEqual(['resetme@example.com'])
+    expect(sent[0].subject).toContain('Reset')
+    expect(sent[0].text).toContain('/reset-password/')
+
+    sent = []
+    const unknown = await call('table/users/auth/request-password-reset', {email: 'nobody-here@example.com'}, {settings})
+    expect(unknown.status).toEqual(200)
+    expect(await unknown.json()).toEqual({success: true})
+    expect(sent).toEqual([])
+
+    const again = await call('table/users/auth/request-password-reset', {email: 'resetme@example.com'}, {settings})
+    expect(again.status).toEqual(200)
+    expect(sent).toEqual([])
+})

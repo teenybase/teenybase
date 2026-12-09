@@ -4,6 +4,10 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ## Unreleased
 
+### Breaking
+
+- `request-password-reset` answers `200 {success: true}` for every valid email, whether or not it has an account, and sends the reset email after the response. It used to answer `400 User not found` for unknown addresses and `400 Password reset email already sent` inside `passwordResetEmailDuration`, which revealed which emails are registered. Frontends that showed those messages should show a neutral "if the address has an account, we sent an email". In mock mode the reset email is only in the console now, not in the `X-Mock-Email` header.
+
 ### Added
 
 - `emailCode.maxDailyFailures` (opt-in): wrong codes allowed per address in 24 hours across all codes; once reached, code login for that address fails until the window ends. Without it each new code allowed `maxAttempts` more guesses.
