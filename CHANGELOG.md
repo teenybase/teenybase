@@ -2,7 +2,7 @@
 
 All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) with the usual 0.x caveat that minor versions may break the API.
 
-## Unreleased
+## 0.1.4 - 2026-12-09
 
 ### Breaking
 
@@ -11,7 +11,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 ### Added
 
 - `emailCode.maxDailyFailures` (opt-in): code attempts allowed per address in 24 hours across all codes (a successful login clears the count); once reached, code login for that address fails until the window ends. Anyone who knows an address can trigger that lockout (silently, with a few requests), so pair it with a per-IP rate limit. Without it each new code allowed `maxAttempts` more guesses.
-- `db.kv.deleteExpired(limit)` deletes expired internal-KV rows (sessions, verification and reset tokens, login codes), which every read ignores but nothing removed. A partial index on `expiry` keeps it from scanning the table: `deleteExpired` creates it if it's missing, and a new setup migration (`00002_internal_kv_expiry_index.sql`) records it on the next deploy that changes the config; if you commit `migrations/`, that file shows up then. Call it from a cron job or an admin route.
+- `db.kv.deleteExpired(limit)` deletes expired internal-KV rows (sessions, verification and reset tokens, login codes), which every read ignores but nothing removed. A partial index on `expiry` keeps it from scanning the table: `deleteExpired` creates it if it's missing, and a new setup migration (`00002_internal_kv_expiry_index.sql`) records it on the next deploy that changes the config; if you commit `migrations/`, the file appears there on the deploy after that. Call it from a cron job or an admin route.
 
 ### Fixed
 
