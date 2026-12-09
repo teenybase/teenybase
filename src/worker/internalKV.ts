@@ -49,9 +49,12 @@ export class InternalKV/*<T extends $Env = $Env>*/ {
      */
     async deleteExpired(limit = 1000): Promise<number> {
         if (!Number.isInteger(limit) || limit <= 0) throw new Error(`InternalKV.deleteExpired: limit must be a positive integer, got ${limit}`)
+        // Setup only runs on deploys that change the config, so an upgraded project may not have the index yet:
+        // create it here (a no-op once it exists), in the same batch as the delete.
+        const index = this.previewIndexEntry(0)!
         const q = `DELETE FROM ${this.tn} WHERE key IN (SELECT key FROM ${this.tn} WHERE expiry IS NOT NULL AND expiry <= unixepoch(CURRENT_TIMESTAMP) LIMIT ${limit}) RETURNING key`
-        const res = await this.db.rawSQL<{key: string}>({q, v: []}).run()
-        return res?.length ?? 0
+        const res = await this.db.rawSQLTransaction<{key: string}>([{q: index.sql, v: []}, {q, v: []}]).run()
+        return res?.[1]?.length ?? 0
     }
 
     async get<T extends string|number = string>(key: string, field?: string) {

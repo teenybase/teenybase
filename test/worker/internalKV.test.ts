@@ -119,3 +119,12 @@ test('deleteExpired removes only expired rows, at most limit per call, and uses 
     const plan = (await env.PRIMARY_DB.prepare(`EXPLAIN QUERY PLAN SELECT key FROM "${TABLE}" WHERE expiry IS NOT NULL AND expiry <= unixepoch(CURRENT_TIMESTAMP) LIMIT 10`).all<{detail: string}>()).results.map(r => r.detail).join(' | ')
     expect(plan).toMatch(/USING (COVERING )?INDEX idx/)
 })
+
+test('deleteExpired creates the expiry index when setup never added it (an upgraded project)', async () => {
+    const raw = new InternalKV(new $DatabaseRawImpl(env.PRIMARY_DB), '_kv_no_index_test')
+    await env.PRIMARY_DB.prepare('CREATE TABLE IF NOT EXISTS "_kv_no_index_test" (key TEXT PRIMARY KEY, value TEXT NOT NULL, expiry INTEGER NULL)').run()
+    await env.PRIMARY_DB.prepare(`INSERT INTO "_kv_no_index_test" (key, value, expiry) VALUES ('gone', 'x', unixepoch(CURRENT_TIMESTAMP) - 5), ('stays', 'y', NULL)`).run()
+    expect(await raw.deleteExpired()).toEqual(1)
+    const idx = await env.PRIMARY_DB.prepare(`SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_kv_no_index_test_expiry'`).first()
+    expect(idx).toBeTruthy()
+})
