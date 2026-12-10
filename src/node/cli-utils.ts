@@ -1337,6 +1337,19 @@ export async function writeConfigWithoutRoutes(c: CliContext): Promise<string> {
 }
 
 /**
+ * How to write `value` in a dotenv file so it reads back unchanged: as it is when that works, else in quotes. Without
+ * quotes dotenv drops everything from a `#`, outer spaces and outer quotes. Throws when no form reads back.
+ */
+export function dotenvValue(key: string, value: string): string {
+    for (const quote of ['', "'", '"', '`']) {
+        const written = `${quote}${value}${quote}`
+        const parsed = dotenv.parse(`${key}=${written}\n`)
+        if (parsed[key] === value && Object.keys(parsed).length === 1) return written
+    }
+    throw new Error(`The value of ${key} can't be saved in a dotenv file (it mixes every kind of quote with other special characters)`)
+}
+
+/**
  * Append or update a key=value in a dotenv-style file without clobbering other entries.
  */
 function appendOrUpdateFile(filePath: string, key: string, value: string): void {
@@ -1346,7 +1359,7 @@ function appendOrUpdateFile(filePath: string, key: string, value: string): void 
     }
     const lines = content.split('\n')
     const idx = lines.findIndex(l => l.trimStart().startsWith(key + '='))
-    const newLine = `${key}=${value}`
+    const newLine = `${key}=${dotenvValue(key, value)}`
     if (idx >= 0) {
         lines[idx] = newLine
     } else {

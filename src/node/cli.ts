@@ -13,6 +13,7 @@ import {loadConfigFromFile} from './config'
 import {
     applyTargetMode,
     appendOrUpdateProdVars,
+    dotenvValue,
     AUTO_CREATE,
     CliContext,
     deduplicateOptions,
@@ -305,7 +306,12 @@ cli
 
             const doUpload = Boolean(options.upload??false) || setName !== undefined
             const envRes = readSecretsFile(c, false) as { adminToken?: string, secrets?: Record<string, string> }
-            if (setName !== undefined) envRes.secrets = {[setName]: await readSecretValue(setName)}
+            if (setName !== undefined) {
+                const value = await readSecretValue(setName)
+                // refuse a value .prod.vars can't hold before uploading it, not after
+                if (fs.existsSync(path.join(c.root, prodVars))) dotenvValue(setName, value)
+                envRes.secrets = {[setName]: value}
+            }
             else if (options.only !== undefined) envRes.secrets = selectSecrets(envRes.secrets ?? {}, options.only)
             const secretKeys = [...Object.keys(envRes.secrets??{})]
             if(secretKeys.length && setName === undefined) {

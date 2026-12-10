@@ -3,6 +3,7 @@ import {spawnSync} from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import dotenv from 'dotenv'
 import {fileURLToPath} from 'node:url'
 
 // `teeny secrets --upload --only` and `--set`, run through the CLI against a stand-in wrangler that records each
@@ -59,6 +60,24 @@ describe('teeny secrets', () => {
         expect(teeny(['--set', 'NEW_KEY', '--yes'], 'v').status).toBe(0)
         expect(uploads()).toEqual([{NEW_KEY: 'v'}])
         expect(prodVars()).toContain('NEW_KEY=v')
+    })
+
+    it.each(['p@ss w0rd#1', 'abc #def', ' padded ', '"quoted"', "it's #1", `a'b"c#d`, 'back\\nslash#', 'x=y', '$HOME#1'])('--set saves %j so a later --upload sends the same value', (value) => {
+        expect(teeny(['--set', 'B', '--yes'], value).status).toBe(0)
+        expect(teeny(['--upload', '--only', 'B', '--yes']).status).toBe(0)
+        // the stand-in wrangler drops spaces from the file it records, so compare without them
+        const sent = uploads().map(u => u.B)
+        expect(sent).toEqual([value.replace(/\s+/g, ''), value.replace(/\s+/g, '')])
+        expect(dotenv.parse(prodVars()).B).toBe(value)
+        expect(dotenv.parse(prodVars())).toMatchObject({ADMIN_SERVICE_TOKEN: 't', A: '1'})
+    })
+
+    it('--set refuses a value .prod.vars cannot hold, before uploading it', () => {
+        const r = teeny(['--set', 'B', '--yes'], `'a"b\`c#d`)
+        expect(r.status).not.toBe(0)
+        expect(r.out).toMatch(/can't be saved in a dotenv file/)
+        expect(uploads()).toEqual([])
+        expect(prodVars()).toContain('B=2\n')
     })
 
     it('refuses unknown names, a multi-line value, and mixed or misplaced options, uploading nothing', () => {
