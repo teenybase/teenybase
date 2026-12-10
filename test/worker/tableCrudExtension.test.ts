@@ -250,7 +250,7 @@ test('edit, view + where', async () => {
     expect(json2).toEqual(json)
     const res3 = await fetch(`${basePath}/users/view/1?select=id,uid,name,email&where=${encodeURIComponent(`name~"%1Updated"`)}`)
     const json3 = (await res3.text()).trim()
-    expect(json3).toEqual(`{"code":404,"message":"Not found","data":{},"queries":["SELECT [users].[id], [users].[uid], [users].[name], [users].[email] FROM [users] WHERE (((([users].[id]) = \\"1\\") AND (([users].[name]) LIKE \\"%1Updated\\" ESCAPE '\\\\')) AND (1)) LIMIT 1;"]}`)
+    expect(json3).toEqual(`{"code":404,"message":"Not found","data":{},"queries":["SELECT [users].[id], [users].[uid], [users].[name], [users].[email] FROM [users] WHERE ((([users].[name]) LIKE \\"%1Updated\\" ESCAPE '\\\\') AND ([users].[id] = \\"1\\") AND (1)) LIMIT 1;"]}`)
     expect(res3.status).toEqual(404)
 })
 

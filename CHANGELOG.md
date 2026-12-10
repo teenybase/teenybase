@@ -33,6 +33,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Security
 
+- `GET /table/{t}/view/{id}?where=` could return records other than `id`: `where` was joined with the id into one expression, so a value like `true) | (true` removed the id condition. Anyone could read every record the table's `viewRule` allows without knowing its id, also when `listRule` denies listing. `viewRule` itself still applied. Tables whose `viewRule` allows more than their `listRule` are affected ("anyone with the link"), in every version up to 0.1.1. `where` is parsed on its own now and the id is a bound value.
 - Minimum versions raised to hono 4.13.11 (also the peer range) and zod 4.6.6, which fix the advisories `npm audit` reported for the parts that run in the Worker (cookie helpers, `parseBody`, CORS, JSX rendering; zod's memory exhaustion on oversized collections).
 
 ### Fixed
