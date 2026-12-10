@@ -4,6 +4,7 @@ import {extensions, ExtensionsKeys, TableExtensions} from './extensions'
 import {
     appendJoin,
     appendOrderBy,
+    appendWhere,
     buildSelectQuery,
     getSubSelectQueries,
     SelectQuery,
@@ -302,11 +303,10 @@ export class $Table<T extends $Env = any>{
         let query
 
         try {
-            query = parseSelectQuery({
-                where: `${this.data.name}.${this.mapping.uid}=${JSON.stringify(id)}` + (data.where ? `& (${data.where})` : ''),
-                limit: 1,
-                select: data.select,
-            }, this.jc)
+            // `where` is parsed on its own and the id is a bound value. Joined into one expression string, a where like
+            // `true) | (true` closed the brackets and matched records other than `id`.
+            query = parseSelectQuery({where: data.where, limit: 1, select: data.select}, this.jc)
+            appendWhere(query, {q: `${ident(this.mapping.uid, this.jc)} = {:viewId}`, p: {viewId: id}, _readOnly: true})
         }catch(e){
             throw new ProcessError('Error parsing SELECT(view) data', 400, data, e)
         }

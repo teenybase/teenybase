@@ -79,7 +79,7 @@ Same parameters as SELECT. Returns `{ items: [...], total: number }`.
 
 No body. Returns single record or 404.
 
-Optional query params: `select` (field filter), `where` (additional filter).
+Optional query params: `select` (field filter), `where` (additional filter: it can only narrow, the record must still match the id).
 
 ### UPDATE — `POST /table/{t}/update`
 
