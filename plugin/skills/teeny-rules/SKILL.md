@@ -60,7 +60,7 @@ deleteRule: "auth.role == 'admin'",
 
 ## Traps
 
-- **Write `true`, `false`, `null` and numbers without quotes.** Next to a text column or a JSON value, `'true'` is the text: `data ->> '$.hidden' != 'true'` lets rows with a JSON `true` through. Write `data ->> '$.hidden' != true`.
+- **Write `true`, `false`, `null` and numbers without quotes.** Next to a text column, `'null'` is the text "null": `title != 'null'` lets rows without a title through. Write `title != null`.
 - **updateRule needs an "unchanged" check** for columns that must not change: `& new.author_id == author_id`. A column the update doesn't send reads as its stored value, so other edits still pass. Use `==`: `new.col = col` never matches when the column is NULL.
 - **In createRule there is no stored row:** `author_id` and `new.author_id` both mean the inserted value, and a column the request omits reads as its `default` (or NULL). `createRule: "status == 'draft'"` passes when `status` is omitted and defaults to `'draft'`.
 - **`!col` on a NULL column is NULL, so the row is filtered out.** Write `deleted_at == null`, not `!deleted_at`.

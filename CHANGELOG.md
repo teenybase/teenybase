@@ -6,8 +6,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Breaking
 
-- Next to a **text column or a JSON value** (`data ->> '$.x'`), a quoted `'true'`, `'false'`, `'null'`, `'0'` or `'1'` in a rule or filter is that text now, not the constant. `==` can stop matching, and **`!=` can let through rows it used to hide**: `data ->> '$.hidden' != 'true'` matches a JSON `true`, and `title != 'null'` matches rows without a title. Remove the quotes when you mean the value (`data ->> '$.hidden' != true`). `teeny deploy` lists the rules this applies to. Next to a bool, number or date column nothing changes: quoted or not, it is the constant.
-- A quoted number as a JSON path is an object key now: `data ->> '0'` no longer reads the first element of an array. Write `data ->> 0`.
+- Next to a **text column**, `'true'`, `'false'` and `'null'` (in a rule, a filter or a session value) are that text now, not the constant, because text columns now store such text as it is (see Fixed). Rows written before still hold `1`, `0` or NULL, so a rule like `state != 'true'` **can let through rows it used to hide**. `teeny deploy` lists the rules and action filters this applies to. If you use a text column as a flag, update the old rows, or make it a bool column. Bool, number, date and JSON values compare as before.
 
 ### Security
 
@@ -27,7 +26,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 - `type: 'json'` fields refused arrays (`Array values not supported at the moment`) although the docs say they hold an object or array. Arrays and objects are now accepted and stored as JSON text.
 - A where on a JSON path (`col ->> '$.x'`, `col -> '$.x'`) can now use an index on the same expression: the path is written into the SQL as a quoted literal instead of a bound parameter, which SQLite never matched to an index. Docs: how to declare such an index in `indexes.fields`, and why `teeny backup --remote` refuses while FTS tables exist.
 - Changing a column to `type: 'json'` copied existing values in unchecked, so after one invalid value (or an empty string) every `json_contains` on the column failed with "malformed JSON". The migration now stops first with `CHECK constraint failed: <table>.<column> has values that are not valid JSON - find them with ...` and changes nothing.
-- Text that looks like a keyword was treated as the SQL constant: a text value "true" or "false" was stored as 1 or 0, "null" as NULL (a sign-up with the name "null" failed), and in a where `'1'` compared as the number 1, so `metadata ->> '$.version' == '1'` matched nothing. Strings now stay strings. FormData values are converted by the column's type (`bool` and boolean columns; `number`, `integer` and integer or real SQL types, so integer relation and select columns too), so forms keep working.
+- Text columns stored the text "true" as 1, "false" as 0 and "null" as NULL, so a sign-up with the name "null" failed. Text columns keep the text now. Values sent as text to bool and number columns (forms) are converted before the rules run, so `new.count != 1` also sees a "1" from a form.
 
 ## 0.1.2 - 2026-12-08
 

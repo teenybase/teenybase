@@ -85,22 +85,14 @@ const literalMapping = {
     NULL: 'NULL',
 } as any
 
-const quotedConstants: Record<string, boolean | number | null> = {
-    true: true, TRUE: true, false: false, FALSE: false, null: null, NULL: null, '0': 0, '1': 1,
-}
-
-/** A text column, going by SQLite's affinity rules; also true when the type isn't known. */
+/** A text column, going by SQLite's affinity rules. False when the type isn't known. */
 export function isTextSqlType(sqlType?: string) {
-    return !sqlType || /char|clob|text/i.test(sqlType)
+    return !!sqlType && /char|clob|text/i.test(sqlType)
 }
 
-/**
- * The constant that the text 'true', 'false', 'null', '0' or '1' stands for where text makes no sense: next to a bool,
- * number or date column, or as its default. Anything else is returned as it is.
- */
-export function quotedToConstant<T extends SQLLiteral | SQLQuery | string | undefined>(v: T): T | SQLLiteral {
-    const l = v && typeof v === 'object' ? (v as SQLLiteral).l : undefined
-    return typeof l === 'string' && Object.hasOwn(quotedConstants, l) ? {...v as SQLLiteral, l: quotedConstants[l]} : v
+/** Marks a string as the text it is, so that a 'true' or 'null' meant for a text column isn't read as a constant. */
+export function asText<T extends SQLLiteral | SQLQuery | string | undefined>(v: T): T {
+    return v && typeof v === 'object' && typeof (v as SQLLiteral).l === 'string' ? {...v, text: true} : v
 }
 
 /**
@@ -122,10 +114,11 @@ export function literalToQuery(l: SQLLiteral | SQLQuery | string, wrap = true, r
         }
     }
     l1 = (isLiteral && typeof l === 'object') ? l1 : (l as string)
-    // Only real booleans and numbers become SQL constants. Object keys are strings, so looking a string up here would
-    // turn the text 'true', 'false', 'null', '0' or '1' into a constant: a name "true" stored as 1, a where `x == '1'`
-    // compared as a number.
-    const lm = typeof l1 === 'boolean' || typeof l1 === 'number' ? literalMapping[l1 as any] : undefined
+    // The strings 'true', 'false', 'null', '0' and '1' become constants too (object keys are strings), unless the value is
+    // marked as text. Keep it this way round: rules rely on it (`flag != 'true'`), and a place that forgets the mark then
+    // behaves as it always did instead of letting a rule through.
+    const isText = typeof l === 'object' && (l as SQLLiteral).text === true
+    const lm = typeof l1 !== 'object' && !isText ? literalMapping[l1 as any] : undefined
     if(lm !== undefined)
         return {q: lm, _readOnly: true}
     if(l1 === null || l1 === undefined) return {q: 'NULL', _readOnly: true}

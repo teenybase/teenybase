@@ -29,6 +29,7 @@ import {TableFieldData} from '../types/field'
 import {TableData} from '../types/table'
 import {columnify, ident, JsepContext, uncolumnify} from '../sql/parse/jsep'
 import {
+    SQLLiteral,
     SQLQuery,
     TableDeleteParams,
     TableEditParams,
@@ -45,6 +46,7 @@ import {normalizeFileName} from './util/string'
 import {fts5TableName} from '../sql/schema/tableQueries'
 import {D1PreparedQuery} from './util/sql'
 import {sqlQueryToD1Query} from '../sql/build/d1'
+import {asText, isTextSqlType} from '../sql/build/query'
 import {sqlValSchemaFile2, sqlValSchemaFile3, sqlValSchemaRecord} from '../types/zod/sqlSchemas';
 import {tableFieldTypeToZod} from '../types/zod/dataTypesSchemas'
 import {isFieldSelectable} from '../types/config/isFieldSelectable'
@@ -445,8 +447,14 @@ export class $Table<T extends $Env = any>{
 
     // hooks
 
+    /** Marks the values for text columns as text, in place: the rules' `new.*` reads the same object. */
+    markTextValues(values?: Record<string, SQLQuery | SQLLiteral>) {
+        for (const key of Object.keys(values ?? {})) if(isTextSqlType(this.fields[key]?.sqlType)) values![key] = asText(values![key])
+    }
+
     protected async onInsertParse(query: InsertQuery) {
         let v = Array.isArray(query.values) ? query.values : [query.values]
+        v.forEach(row => this.markTextValues(row))
         $Table.checkSameKeys(v)
         if(v.length && v[0]) {
             const setKeys = Object.keys(v[0]) // every row has the same keys (checkSameKeys)
@@ -515,6 +523,7 @@ export class $Table<T extends $Env = any>{
     }
 
     protected async onUpdateParse(query: UpdateQuery) {
+        this.markTextValues(query.set)
         let setKeys = Object.keys(query.set)
         for (const key of setKeys) {
             const field = this.fields[key]
@@ -663,7 +672,7 @@ export class $Table<T extends $Env = any>{
             if (typeof val === 'string' && (integerColumn || realColumn) && /^\s*-?\d+(\.\d+)?([eE][+-]?\d+)?\s*$/.test(val)) {
                 const n = Number(val)
                 // An integer past 2^53 stays text: SQLite converts it exactly for an integer column, Number() would not
-                if (Number.isFinite(n) && (!integerColumn || Number.isSafeInteger(n))) setValues[key] = n
+                if (Number.isFinite(n) && (Number.isSafeInteger(n) || (!integerColumn && !Number.isInteger(n)))) setValues[key] = n
                 continue
             }
 
