@@ -18,7 +18,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 - Password reset and verification emails could each be sent several times by concurrent requests inside `passwordResetEmailDuration` / `emailVerifyEmailDuration` (the check and the marker were separate steps). The interval is now claimed atomically before sending, and freed again if the send fails.
 - A negative `passwordResetEmailDuration` / `emailVerifyEmailDuration` means no interval (as before), and the verification email sent at sign-up goes through the same after-response path as the others.
 
-## 0.1.3 - 2026-12-08
+## 0.1.3 - 2026-12-11
 
 ### Breaking
 
