@@ -1,7 +1,7 @@
 import jsep from 'jsep'
 import {AuthContext} from '../../types/env'
 import {SQLLiteral, SQLQuery} from '../../types/sql'
-import {isTextSqlType, literalToQuery, quotedToConstant} from '../build/query'
+import {asText, isTextSqlType, literalToQuery} from '../build/query'
 import {FieldForeignKey, TableFieldData} from '../../types/field'
 import {TableData} from '../../types/table'
 import {SelectQuerySelect, SelectQuerySelect1, SelectSubQuery} from '../build/select'
@@ -622,24 +622,20 @@ export function applyUnaryOperator(arg: SQLQuery | SQLLiteral, operator: BOperat
 
 const comparisonOperators = new Set(['==', '!=', '=', '<', '<=', '>', '>=', '~', '!~'])
 
-/**
- * Whether a quoted 'true', 'null', '1'... on the other side of a comparison is meant as text: next to a text column, a
- * JSON value, concatenated text or another literal. A column of any other type, or a function's result, is compared
- * with the constant.
- */
-function comparesAsText(tree: jsep.Expression, sql: SQLQuery | SQLLiteral, context: JsepContext): boolean {
-    if((sql as SQLLiteral).l !== undefined) return true
-    if(tree.type === 'BinaryExpression') return ['->', '->>', '||'].includes((tree as jsep.BinaryExpression).operator)
-    let table = context.tableName, column: string | undefined
+/** Whether `tree` is a text column, or `new.<column>` being written with a text value. */
+function isTextColumn(tree: jsep.Expression, context: JsepContext): boolean {
+    let table = context.tableName, column: string
     if(tree.type === 'Identifier') column = (tree as jsep.Identifier).name
     else if(tree.type === 'MemberExpression') {
         const {object, property} = tree as jsep.MemberExpression
         if(object.type !== 'Identifier' || property.type !== 'Identifier') return false
         table = columnify((object as jsep.Identifier).name)
-        table = context.extras[table]?.table ?? table // new.* is the row being written, with the table's column types
         column = (property as jsep.Identifier).name
-    }
-    if(column === undefined) return false
+        const extra = context.extras[table]
+        const written = extra?.literals[column]
+        if(written && (written as SQLLiteral).l !== undefined) return (written as SQLLiteral).text === true
+        table = extra?.table ?? table
+    }else return false
     const name = columnify(column)
     return isTextSqlType(context.allowedTables[table]?.find(f => f.name === name)?.sqlType)
 }
@@ -748,7 +744,8 @@ export function treeToSql(tree: jsep.Expression, context: JsepContext): SQLQuery
 
         left = left ?? treeToSql(exp.left, context)
         right = right ?? treeToSql(exp.right, context)
-        if((exp.operator === '->' || exp.operator === '->>') && exp.right.type === 'Literal' && typeof (exp.right as jsep.Literal).value === 'string') {
+        // '0' and '1' stay array positions, like the number
+        if((exp.operator === '->' || exp.operator === '->>') && exp.right.type === 'Literal' && typeof (exp.right as jsep.Literal).value === 'string' && !['0', '1'].includes((exp.right as jsep.Literal).value as string)) {
             // The JSON path goes into the SQL as a quoted literal, not a bound parameter: SQLite uses an index on
             // `col ->> '$.x'` only when the query spells the same literal, and a parameter never matches.
             const path = (exp.right as jsep.Literal).value as string
@@ -762,11 +759,10 @@ export function treeToSql(tree: jsep.Expression, context: JsepContext): SQLQuery
         if(!operator){
             throw new Error(`Operator ${exp.operator} not supported`)
         }
-        // `flag != 'true'` next to a bool, number or date column means the value true, not the text: SQLite would compare
-        // 1 with 'true', which never matches, and the `!=` rule would let every row through
+        // Next to a text column, 'true' or 'null' is that text. Everywhere else it is the constant: see literalToQuery
         if(comparisonOperators.has(exp.operator)) {
-            if(!comparesAsText(exp.left, left, context)) right = quotedToConstant(right)
-            if(!comparesAsText(exp.right, right, context)) left = quotedToConstant(left)
+            if(isTextColumn(exp.left, context)) right = asText(right)
+            if(isTextColumn(exp.right, context)) left = asText(left)
         }
         return applyBinaryOperator(left, right, operator, context.autoSimplifyExpr)
     }

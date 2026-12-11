@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {rulesWithQuotedKeywords} from '../src/sql/parse/quotedKeywords'
+import {quotedKeywordsOnText} from '../src/sql/parse/quotedKeywords'
 import {jsonGuardMessages, jsonValidGuard} from '../src/sql/schema/alterTable'
 import {createFieldQuery} from '../src/sql/schema/tableQueries'
 import {createJsepContext, emptyGlobals} from '../src/sql/parse/jsep'
@@ -12,11 +12,19 @@ const settings = (listRule: string) => ({tables: [{
     extensions: [{name: 'rules', listRule, viewRule: null, createRule: null, updateRule: null, deleteRule: null}],
 }]}) as any
 
-describe('rulesWithQuotedKeywords', () => {
-    it.each(["state != 'true'", "'null' == state", "auth.uid == id & !(posts.state == \"false\")", "new.state != 'null'", "data ->> '$.hidden' != 'true'", "data ->> '$.n' == '1'"])('reports %s', rule =>
-        expect(rulesWithQuotedKeywords(settings(rule))).toEqual([{table: 'posts', rule: 'listRule', expression: rule}]))
-    it.each(["flag != 'true'", 'state == true', "state == '1'", "state == 'published'", "data ->> '$.hidden' != true", "data ->> 'true' == 'x'", 'true', '', "auth.role == 'true'", '((('])('says nothing about %s', rule =>
-        expect(rulesWithQuotedKeywords(settings(rule))).toEqual([]))
+const at = (rule: string) => [{at: 'posts.listRule', expression: rule}]
+describe('quotedKeywordsOnText', () => {
+    it.each(["state != 'true'", "'null' == state", "auth.uid == id & !(posts.state == \"false\")", "new.state != 'null'", "lower(state) == 'x' | state !~ 'true'"])('reports %s', rule =>
+        expect(quotedKeywordsOnText(settings(rule))).toEqual(at(rule)))
+    it.each(["flag != 'true'", 'state == true', "state == '1'", "state == 'published'", "data ->> '$.hidden' != 'true'", "data ->> 'true' == 'x'", 'true', '', "auth.state == 'true'", '((('])('says nothing about %s', rule =>
+        expect(quotedKeywordsOnText(settings(rule))).toEqual([]))
+    it('reports the filters of action steps', () => {
+        const steps = [{type: 'SELECT', table: 'posts', where: "state != 'true'"}, {type: 'SELECT', table: 'posts', where: "flag != 'true'"}]
+        expect(quotedKeywordsOnText({...settings('true'), actions: [{name: 'a', steps}, {name: 'b', sql: 'x'}]} as any)).toEqual([{at: 'action a', expression: "state != 'true'"}])
+    })
+    it('gets through odd configs', () => {
+        expect(quotedKeywordsOnText({tables: [null, {name: 'a'}, {name: 'b', extensions: [null, {name: 'rules', listRule: "x != 'true'"}]}], actions: [null, {name: 'c', steps: [null]}].filter(Boolean)} as any)).toEqual([])
+    })
 })
 
 it('a quoted constant as the default of a bool, number or date column is the constant; of a text column, the text', () => {
@@ -25,6 +33,7 @@ it('a quoted constant as the default of a bool, number or date column is the con
     expect(sql('integer', '1')).toMatch(/DEFAULT 1/)
     expect(sql('timestamp', 'null')).toMatch(/DEFAULT NULL/)
     expect(sql('text', 'false')).toMatch(/DEFAULT ["']false["']/)
+    expect(createFieldQuery({name: 'c', type: 'text', sqlType: 'text', default: 'NULL'} as any)).toMatch(/DEFAULT NULL/) // raw SQL
 })
 
 it('jsonGuardMessages finds the reason in a migration', () => {
@@ -41,6 +50,7 @@ describe('a quoted constant next to a column that is not text compiles to the co
     const words = ['true', 'false', 'null', '0', '1'], ops = ['==', '!=', '=', '<', '<=', '>', '>=', '~', '!~']
     it.each(types)('%s', t => {
         for (const w of words) for (const op of ops) {
+            if (w === 'null' && op !== '==' && op !== '!=') continue // as up to 0.1.2, only the unquoted null is simplified there
             const plain = sql(`c_${t} ${op} ${w}`)
             expect([sql(`c_${t} ${op} '${w}'`), sql(`posts.c_${t} ${op} "${w}"`)]).toEqual([plain, plain])
             expect(sql(`'${w}' ${op} c_${t}`)).toEqual(sql(`${w} ${op} c_${t}`))

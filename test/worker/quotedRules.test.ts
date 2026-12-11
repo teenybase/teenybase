@@ -51,13 +51,30 @@ test.each([
     expect([update.status === 200 && update.json.length === 1]).toEqual([allowed])
 })
 
-test('next to a text column or a JSON value the quoted word is text', async () => {
+test('next to a text column the quoted word is text; next to a JSON value it is the constant', async () => {
     const all = await listed('true')
     expect(await listed("note == 'true'")).toEqual(all.filter((id: number) => id % 4 === 0))
     expect(await listed("note == 'null'")).toEqual(all.filter((id: number) => id % 4 === 1))
-    await env.PRIMARY_DB.prepare(`UPDATE users SET data = CASE id WHEN 2 THEN '{"v":"1"}' WHEN 3 THEN '{"v":1}' END`).run()
-    expect(await listed("data ->> '$.v' == '1'")).toEqual([2])
-    expect(await listed("data ->> '$.v' == 1")).toEqual([3])
+    await env.PRIMARY_DB.prepare(`UPDATE users SET data = CASE id WHEN 2 THEN '{"v":true}' WHEN 3 THEN '{"v":false}' END`).run()
+    expect(await listed("data ->> '$.v' == 'true'")).toEqual([2])
+    expect(await listed("data ->> '$.v' != 'true'")).not.toContain(2)
+})
+
+// a request can send an expression instead of a value; 0.1.3 drafts bound the quoted word as text, past these rules
+test.each([
+    ['new.flag != true', 'flag', "'1'"], ['new.flag != true', 'flag', "'true'"], ['new.flag != true', 'flag', 'true'],
+    ['new.n != 1', 'n', "'1'"], ['new.n != 1', 'n', "'true'"], ['new.seen != null', 'seen', "'null'"],
+])('rule %s holds for {%s: %s} sent as an expression', async (rule, col, value) => {
+    expect((await run(rule, 'update', {where: 'id == 2', set: {[col]: value}, returning: 'id'})).json).toEqual([])
+    const rnd = Math.random().toString(36).slice(2)
+    const res = await run(rule, 'insert', {expr: {name: "'a'", email: `'${rnd}@example.com'`, uid: `'${rnd}'`, pass_hash: "'x'", [col]: value}, returning: 'id'})
+    expect(Array.isArray(res.json) ? res.json : []).toEqual([])
+})
+
+test('an expression stores the constant in a bool or number column and the text in a text column', async () => {
+    const set = async (values: any) => { await run('true', 'update', {where: 'id == 2', set: values}); return env.PRIMARY_DB.prepare('SELECT flag, n, note, typeof(note) AS t FROM users WHERE id = 2').first() }
+    expect(await set({flag: "'false'", n: "'null'", note: "'true'"})).toEqual({flag: 0, n: null, note: 'true', t: 'text'})
+    expect(await set({flag: "'true'", n: "'1'", note: "'null'"})).toEqual({flag: 1, n: 1, note: 'null', t: 'text'})
 })
 
 test('a form that clears a relation or a select with "null" stores NULL', async () => {

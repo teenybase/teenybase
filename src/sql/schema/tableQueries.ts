@@ -1,7 +1,7 @@
 import {TableFieldData} from '../../types/field'
 import {TableData} from '../../types/table'
 import {randomString} from '../../security/random'
-import {isTextSqlType, literalToQuery, logSQLQuery, quotedToConstant} from '../build/query'
+import {asText, isTextSqlType, literalToQuery, logSQLQuery} from '../build/query'
 import {SQLIndex, SQLLiteral, SQLQuery, SQLTrigger} from '../../types/sql'
 import {TABLE_REF_TOKEN} from '../../scaffolds/fields'
 
@@ -10,8 +10,8 @@ function buildSql(q?: SQLLiteral|SQLQuery|string){
     return (q||typeof q === 'string')? logSQLQuery(literalToQuery(typeof q === 'string' ? {q} : q, false)) : undefined
 }
 
-// {l: 'false'} on a bool column is the value false, not a text default
-const buildDefault = (field: TableFieldData) => buildSql(isTextSqlType(field.sqlType) ? field.default : quotedToConstant(field.default))
+// {l: 'false'} is the text on a text column, the value false on a bool one. A plain string is raw SQL
+const buildDefault = (field: TableFieldData) => buildSql(isTextSqlType(field.sqlType) ? asText(field.default) : field.default)
 
 export function createFieldQuery(opts: TableFieldData): string {
     const def = buildDefault(opts)

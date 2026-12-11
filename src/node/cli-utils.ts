@@ -17,7 +17,7 @@ import {parse as jsoncParse, modify as jsoncModify, applyEdits as jsoncApplyEdit
 import {URL} from 'url'
 import {generateMigrations, nextUserIndex} from '../sql/schema/generateMigrations'
 import {jsonGuardMessages} from '../sql/schema/alterTable'
-import {rulesWithQuotedKeywords} from '../sql/parse/quotedKeywords'
+import {quotedKeywordsOnText} from '../sql/parse/quotedKeywords'
 import {jsonStringify} from '../utils/string'
 import {databaseSettingsSchema} from '../types/zod/databaseSettingsSchema'
 import {assertTablesHaveAccessPolicy} from '../types/config/tableAccessPolicy'
@@ -1111,8 +1111,8 @@ export async function generateMigrationsDir(c: CliContext, clean = false, write 
     // Fail before any D1 / deploy call: a table with neither rules nor `public: true` is default-deny at
     // runtime, which is almost never intended. Covers generate, deploy (and the migrate alias) and build.
     assertTablesHaveAccessPolicy(config.config)
-    for (const {table, rule, expression} of rulesWithQuotedKeywords(config.config)) {
-        c.logger.warn(`${table}.${rule}: ${expression}\n  On a text column or JSON value, a quoted 'true', 'false', 'null', '0' or '1' is that text since 0.1.3, not the value. Remove the quotes if you mean the value.`)
+    for (const {at, expression} of quotedKeywordsOnText(config.config)) {
+        c.logger.warn(`${at}: ${expression}\n  Next to a text column, a quoted 'true', 'false' or 'null' is that text since 0.1.3, not the value. Remove the quotes if you mean the value.`)
     }
 
     let deployed = true // todo name to deployedMigrations
@@ -1971,7 +1971,8 @@ export async function migrateAndDeploy(c: CliContext, clean: boolean, doMigrate:
                             : fetchWorker(c, '/api/v1/migrations', applyRequest, false, true, APPLY_MIGRATIONS_TIMEOUT_MS)
                         ).catch((e: any) => {
                             // The worker hides SQL errors unless RESPOND_WITH_ERRORS is on, so name the checks that can stop this migration
-                            const checks = (newMigrations ?? []).flatMap(m => jsonGuardMessages(m.sql))
+                            // (only for an answered 400: after a timeout the migration may have been applied)
+                            const checks = e instanceof WorkerFetchError && e.status === 400 ? (newMigrations ?? []).flatMap(m => jsonGuardMessages(m.sql)) : []
                             if (checks.length) e.message += `\nPossible cause, nothing was changed:\n${checks.map(m => '  - ' + m).join('\n')}`
                             throw e
                         })
