@@ -68,6 +68,16 @@ A publish run that fails means fixing and pushing to `main` again, in public. Ch
    The check must list the new version with its changelog section, and the pack must write `teenybase-<version>.tgz`.
 4. **Upgrade from the previous npm version for every Breaking entry:** deploy a project on the version that is on npm (`npm i teenybase@<previous>`, `teeny deploy --local`), install the packed tarball, and deploy again. Saved settings from the earlier version are parsed with the new schema, so a new schema rule can stop that second deploy.
 5. **Search for every use of a changed schema or option** (docs, `plugin/skills`, templates, tests), not only the file you changed.
-6. **Push everything in one go.** Rerun a flaky job instead of pushing a fix-up commit.
+6. **Review the whole release as one diff** (`git diff v<previous>..HEAD`), by someone, or a fresh agent session, who didn't write it. Test every new option and input with awkward values, not only simple ones: quotes, `#`, spaces, empty, very long, negative, two requests at once. Anything written to a file or the database must read back the same. Any text from a request that ends up in an expression, SQL, a path or a URL must not be able to change its meaning. Fix what has to be fixed, then repeat steps 2 and 3.
+7. **Push everything in one go.** Rerun a flaky job instead of pushing a fix-up commit.
+
+The review that runs after the push is a second check. When it rejects a release, or finds something the steps above should have caught:
+
+1. Don't publish. Reproduce the finding first: it can be wrong, or a sign of something bigger.
+2. Look for the same mistake elsewhere in the code and in the other prepared releases.
+3. Fix the cause with a test that fails without the fix, and go through the whole checklist again.
+4. Work out why it got this far, and change the step that missed it.
+
+Notes that don't block the release get the same first two steps, then a fix in the next release or an issue.
 
 One-time setup, from a clone of release-tools (needs `gh` with admin rights on the repository and `npm` logged in as a teenybase maintainer): `scripts/setup-repos.sh teenybase/teenybase:publish.yml:teenybase`. It creates the `npm-publish` environment with the maintainer as required reviewer, stores the optional Discord and review secrets, and registers the npm trusted publisher for `publish.yml`.

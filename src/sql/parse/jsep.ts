@@ -1,7 +1,7 @@
 import jsep from 'jsep'
 import {AuthContext} from '../../types/env'
 import {SQLLiteral, SQLQuery} from '../../types/sql'
-import {literalToQuery} from '../build/query'
+import {isTextSqlType, literalToQuery, quotedToConstant} from '../build/query'
 import {FieldForeignKey, TableFieldData} from '../../types/field'
 import {TableData} from '../../types/table'
 import {SelectQuerySelect, SelectQuerySelect1, SelectSubQuery} from '../build/select'
@@ -620,6 +620,30 @@ export function applyUnaryOperator(arg: SQLQuery | SQLLiteral, operator: BOperat
     } as SQLQuery
 }
 
+const comparisonOperators = new Set(['==', '!=', '=', '<', '<=', '>', '>=', '~', '!~'])
+
+/**
+ * Whether a quoted 'true', 'null', '1'... on the other side of a comparison is meant as text: next to a text column, a
+ * JSON value, concatenated text or another literal. A column of any other type, or a function's result, is compared
+ * with the constant.
+ */
+function comparesAsText(tree: jsep.Expression, sql: SQLQuery | SQLLiteral, context: JsepContext): boolean {
+    if((sql as SQLLiteral).l !== undefined) return true
+    if(tree.type === 'BinaryExpression') return ['->', '->>', '||'].includes((tree as jsep.BinaryExpression).operator)
+    let table = context.tableName, column: string | undefined
+    if(tree.type === 'Identifier') column = (tree as jsep.Identifier).name
+    else if(tree.type === 'MemberExpression') {
+        const {object, property} = tree as jsep.MemberExpression
+        if(object.type !== 'Identifier' || property.type !== 'Identifier') return false
+        table = columnify((object as jsep.Identifier).name)
+        table = context.extras[table]?.table ?? table // new.* is the row being written, with the table's column types
+        column = (property as jsep.Identifier).name
+    }
+    if(column === undefined) return false
+    const name = columnify(column)
+    return isTextSqlType(context.allowedTables[table]?.find(f => f.name === name)?.sqlType)
+}
+
 export function treeToSql(tree: jsep.Expression, context: JsepContext): SQLQuery | SQLLiteral{
     // console.log(tree)
     if(tree.type === 'Identifier'){
@@ -737,6 +761,12 @@ export function treeToSql(tree: jsep.Expression, context: JsepContext): SQLQuery
         operator = operator ?? operatorMapping[exp.operator as keyof typeof operatorMapping]
         if(!operator){
             throw new Error(`Operator ${exp.operator} not supported`)
+        }
+        // `flag != 'true'` next to a bool, number or date column means the value true, not the text: SQLite would compare
+        // 1 with 'true', which never matches, and the `!=` rule would let every row through
+        if(comparisonOperators.has(exp.operator)) {
+            if(!comparesAsText(exp.left, left, context)) right = quotedToConstant(right)
+            if(!comparesAsText(exp.right, right, context)) left = quotedToConstant(left)
         }
         return applyBinaryOperator(left, right, operator, context.autoSimplifyExpr)
     }

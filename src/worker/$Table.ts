@@ -547,7 +547,8 @@ export class $Table<T extends $Env = any>{
         // todo make data.allowSubqueries and check
         const allowSubqueries = true
 
-        query.selects = query.selects ?
+        // blank (`select=%20`, `[]`) is the same as no select
+        query.selects = query.selects?.length ?
             this.checkColsWildcard(Array.isArray(query.selects) ? query.selects : [query.selects], allowSubqueries) :
             this.checkColsWildcard(['*'], allowSubqueries, true)
 
@@ -565,7 +566,8 @@ export class $Table<T extends $Env = any>{
         // todo make data.allowSubqueries and check
         const allowSubqueries = true
 
-        query.selects = query.selects ?
+        // blank (`select=%20`, `[]`) is the same as no select
+        query.selects = query.selects?.length ?
             this.checkColsWildcard(Array.isArray(query.selects) ? query.selects : [query.selects], allowSubqueries) :
             this.checkColsWildcard(['*'], allowSubqueries, true)
 
@@ -638,8 +640,8 @@ export class $Table<T extends $Env = any>{
             if (!field) continue // field check is done in onUpdateParse
 
             // for these types, any string "null" will be coersed to null(this is required for FormData as it only sends strings)
-            // todo relation, password, editor, text, select
-            const directNullableTypes: TableFieldDataType0[] = ['file', 'number', 'bool', 'email', 'url', 'date', 'json', 'integer', 'blob']
+            // text-like types (text, password, editor) keep it as text
+            const directNullableTypes: TableFieldDataType0[] = ['relation', 'select', 'file', 'number', 'bool', 'email', 'url', 'date', 'json', 'integer', 'blob']
             if (directNullableTypes.includes(field.type as any) && val === 'null') {
                 // todo notnull check required?
                 setValues[key] = null // any existing file will be deleted in filesToDelete
@@ -890,7 +892,8 @@ export class $Table<T extends $Env = any>{
             }
             res.push(col)
         }
-        // console.log(res)
+        // an empty list would build `SELECT table.*`: every column, also the hidden ones
+        if(allowSubqueries && !res.length) throw new ProcessError('No readable columns to select', 400)
         return res
     }
 
