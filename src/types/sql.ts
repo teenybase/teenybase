@@ -37,11 +37,6 @@ export interface SQLLiteral<T=z.infer<typeof sqlValSchema2>> {
      * the query log, or an error response.
      */
     redact?: true
-    /**
-     * The value belongs to a text column. Without this, literalToQuery turns the strings 'true', 'false', 'null', '0'
-     * and '1' into the constants they look like.
-     */
-    text?: true
 
     // for ts issues
     q?: undefined

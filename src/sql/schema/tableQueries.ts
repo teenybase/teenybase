@@ -1,7 +1,7 @@
 import {TableFieldData} from '../../types/field'
 import {TableData} from '../../types/table'
 import {randomString} from '../../security/random'
-import {asText, isTextSqlType, literalToQuery, logSQLQuery} from '../build/query'
+import {literalToQuery, logSQLQuery} from '../build/query'
 import {SQLIndex, SQLLiteral, SQLQuery, SQLTrigger} from '../../types/sql'
 import {TABLE_REF_TOKEN} from '../../scaffolds/fields'
 
@@ -10,11 +10,8 @@ function buildSql(q?: SQLLiteral|SQLQuery|string){
     return (q||typeof q === 'string')? logSQLQuery(literalToQuery(typeof q === 'string' ? {q} : q, false)) : undefined
 }
 
-// {l: 'false'} is the text on a text column, the value false on a bool one. A plain string is raw SQL
-const buildDefault = (field: TableFieldData) => buildSql(isTextSqlType(field.sqlType) ? asText(field.default) : field.default)
-
 export function createFieldQuery(opts: TableFieldData): string {
-    const def = buildDefault(opts)
+    const def = buildSql(opts.default)
     if(opts.notNull) {
         const isNull = def?.toUpperCase() === 'NULL'
         if(isNull) throw new Error(`Field ${opts.name} cannot be notNull with default null`)
@@ -210,7 +207,7 @@ export function sqliteSupportedColumnAdd(field: TableFieldData) {
     // The ALTER TABLE command works by modifying the SQL text of the schema stored in the sqlite_schema table. No changes are made to table content for renames or column addition without constraints. Because of this, the execution time of such ALTER TABLE commands is independent of the amount of data in the table and such commands will run as quickly on a table with 10 million rows as on a table with 1 row. When adding new columns that have CHECK constraints, or adding generated columns with NOT NULL constraints, or when deleting columns, then all existing data in the table must be either read (to test new constraints against existing rows) or written (to remove deleted columns). In those cases, the ALTER TABLE command takes time that is proportional to the amount of content in the table being altered.
     //
     // After ADD COLUMN has been run on a database, that database will not be readable by SQLite version 3.1.3 (2005-02-20) and earlier.
-    const def = buildDefault(field)
+    const def = buildSql(field.default)
     const unsupported = field.primary || field.unique ||
         (def && (def.startsWith('(') || def.includes('CURRENT_'))) ||
         // (field.notNull && def === 'NULL') ||

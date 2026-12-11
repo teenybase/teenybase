@@ -524,7 +524,6 @@ export class $Database<T extends $Env = $Env> extends $DatabaseRawImpl/*<T>*/{
         then?: (r:T1[])=>TRet
     ){
         if(this.readOnlyMode) throw new ProcessError('INSERT not allowed in read only mode')
-        for (const row of [query.values].flat()) table.markTextValues(row) // also values set by extensions and SQL-mode actions
 
         if((query as InsertQuery).table && (query as InsertQuery).table !== table.jc.tableName && columnify((query as InsertQuery).table) !== table.jc.tableName) throw new ProcessError('Invalid table')
 
@@ -613,7 +612,6 @@ export class $Database<T extends $Env = $Env> extends $DatabaseRawImpl/*<T>*/{
         then?: (r:T1[])=>TRet
     ){
         if(this.readOnlyMode) throw new ProcessError('UPDATE not allowed in read only mode')
-        table.markTextValues(query.set)
 
         if((query as UpdateQuery).table && (query as UpdateQuery).table !== table.jc.tableName && columnify((query as UpdateQuery).table) !== table.jc.tableName) throw new ProcessError('Invalid table')
 

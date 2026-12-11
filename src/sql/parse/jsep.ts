@@ -1,7 +1,7 @@
 import jsep from 'jsep'
 import {AuthContext} from '../../types/env'
 import {SQLLiteral, SQLQuery} from '../../types/sql'
-import {asText, isTextSqlType, literalToQuery} from '../build/query'
+import {literalToQuery} from '../build/query'
 import {FieldForeignKey, TableFieldData} from '../../types/field'
 import {TableData} from '../../types/table'
 import {SelectQuerySelect, SelectQuerySelect1, SelectSubQuery} from '../build/select'
@@ -620,26 +620,6 @@ export function applyUnaryOperator(arg: SQLQuery | SQLLiteral, operator: BOperat
     } as SQLQuery
 }
 
-const comparisonOperators = new Set(['==', '!=', '=', '<', '<=', '>', '>=', '~', '!~'])
-
-/** Whether `tree` is a text column, or `new.<column>` being written with a text value. */
-function isTextColumn(tree: jsep.Expression, context: JsepContext): boolean {
-    let table = context.tableName, column: string
-    if(tree.type === 'Identifier') column = (tree as jsep.Identifier).name
-    else if(tree.type === 'MemberExpression') {
-        const {object, property} = tree as jsep.MemberExpression
-        if(object.type !== 'Identifier' || property.type !== 'Identifier') return false
-        table = columnify((object as jsep.Identifier).name)
-        column = (property as jsep.Identifier).name
-        const extra = context.extras[table]
-        const written = extra?.literals[column]
-        if(written && (written as SQLLiteral).l !== undefined) return (written as SQLLiteral).text === true
-        table = extra?.table ?? table
-    }else return false
-    const name = columnify(column)
-    return isTextSqlType(context.allowedTables[table]?.find(f => f.name === name)?.sqlType)
-}
-
 export function treeToSql(tree: jsep.Expression, context: JsepContext): SQLQuery | SQLLiteral{
     // console.log(tree)
     if(tree.type === 'Identifier'){
@@ -744,8 +724,8 @@ export function treeToSql(tree: jsep.Expression, context: JsepContext): SQLQuery
 
         left = left ?? treeToSql(exp.left, context)
         right = right ?? treeToSql(exp.right, context)
-        // '0' and '1' stay array positions, like the number
-        if((exp.operator === '->' || exp.operator === '->>') && exp.right.type === 'Literal' && typeof (exp.right as jsep.Literal).value === 'string' && !['0', '1'].includes((exp.right as jsep.Literal).value as string)) {
+        // literalToQuery reads these words as constants ('0' is an array position); they keep going through it
+        if((exp.operator === '->' || exp.operator === '->>') && exp.right.type === 'Literal' && typeof (exp.right as jsep.Literal).value === 'string' && !['0', '1', 'true', 'TRUE', 'false', 'FALSE', 'null', 'NULL'].includes((exp.right as jsep.Literal).value as string)) {
             // The JSON path goes into the SQL as a quoted literal, not a bound parameter: SQLite uses an index on
             // `col ->> '$.x'` only when the query spells the same literal, and a parameter never matches.
             const path = (exp.right as jsep.Literal).value as string
@@ -758,11 +738,6 @@ export function treeToSql(tree: jsep.Expression, context: JsepContext): SQLQuery
         operator = operator ?? operatorMapping[exp.operator as keyof typeof operatorMapping]
         if(!operator){
             throw new Error(`Operator ${exp.operator} not supported`)
-        }
-        // Next to a text column, 'true' or 'null' is that text. Everywhere else it is the constant: see literalToQuery
-        if(comparisonOperators.has(exp.operator)) {
-            if(isTextColumn(exp.left, context)) right = asText(right)
-            if(isTextColumn(exp.right, context)) left = asText(left)
         }
         return applyBinaryOperator(left, right, operator, context.autoSimplifyExpr)
     }

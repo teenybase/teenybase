@@ -85,16 +85,6 @@ const literalMapping = {
     NULL: 'NULL',
 } as any
 
-/** A text column, going by SQLite's affinity rules. False when the type isn't known. */
-export function isTextSqlType(sqlType?: string) {
-    return !!sqlType && /char|clob|text/i.test(sqlType)
-}
-
-/** Marks a string as the text it is, so that a 'true' or 'null' meant for a text column isn't read as a constant. */
-export function asText<T extends SQLLiteral | SQLQuery | string | undefined>(v: T): T {
-    return v && typeof v === 'object' && typeof (v as SQLLiteral).l === 'string' ? {...v, text: true} : v
-}
-
 /**
  * @param redact force-mark the bound value as secret (never rendered by logSQLQuery). A
  *   SQLLiteral can also carry `redact: true` itself; either is enough.
@@ -114,12 +104,8 @@ export function literalToQuery(l: SQLLiteral | SQLQuery | string, wrap = true, r
         }
     }
     l1 = (isLiteral && typeof l === 'object') ? l1 : (l as string)
-    // The strings 'true', 'false', 'null', '0' and '1' become constants too (object keys are strings), unless the value is
-    // marked as text. Keep it this way round: rules rely on it (`flag != 'true'`), and a place that forgets the mark then
-    // behaves as it always did instead of letting a rule through.
-    const isText = typeof l === 'object' && (l as SQLLiteral).text === true
-    const lm = typeof l1 !== 'object' && !isText ? literalMapping[l1 as any] : undefined
-    if(lm !== undefined)
+    let lm = typeof l1 !== "object" ? literalMapping[l1 as any] : undefined
+    if(lm !== undefined) // apparently both m[true] and m['true'] resolves to 1 in js.
         return {q: lm, _readOnly: true}
     if(l1 === null || l1 === undefined) return {q: 'NULL', _readOnly: true}
     const secret = redact || (isLiteral && typeof l === 'object' && (l as SQLLiteral).redact === true)
