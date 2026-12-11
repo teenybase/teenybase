@@ -17,7 +17,6 @@ import {parse as jsoncParse, modify as jsoncModify, applyEdits as jsoncApplyEdit
 import {URL} from 'url'
 import {generateMigrations, nextUserIndex} from '../sql/schema/generateMigrations'
 import {jsonGuardMessages} from '../sql/schema/alterTable'
-import {quotedKeywordsOnText} from '../sql/parse/quotedKeywords'
 import {jsonStringify} from '../utils/string'
 import {databaseSettingsSchema} from '../types/zod/databaseSettingsSchema'
 import {assertTablesHaveAccessPolicy} from '../types/config/tableAccessPolicy'
@@ -1111,9 +1110,6 @@ export async function generateMigrationsDir(c: CliContext, clean = false, write 
     // Fail before any D1 / deploy call: a table with neither rules nor `public: true` is default-deny at
     // runtime, which is almost never intended. Covers generate, deploy (and the migrate alias) and build.
     assertTablesHaveAccessPolicy(config.config)
-    for (const {at, expression} of quotedKeywordsOnText(config.config)) {
-        c.logger.warn(`${at}: ${expression}\n  Next to a text column, a quoted 'true', 'false' or 'null' is that text since 0.1.3, not the value. Remove the quotes if you mean the value.`)
-    }
 
     let deployed = true // todo name to deployedMigrations
     let lastConfig: DatabaseSettings|undefined = undefined

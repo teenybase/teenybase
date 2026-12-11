@@ -1,12 +1,8 @@
 # Changelog
 
-All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/). Before 1.0 any version may contain breaking changes; they come first in its entry, under Breaking.
+All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) with the usual 0.x caveat that minor versions may break the API.
 
 ## 0.1.3 - 2026-12-11
-
-### Breaking
-
-- Next to a **text column**, `'true'`, `'false'` and `'null'` (in a rule, a filter or a session value) are that text now, not the constant, because text columns now store such text as it is (see Fixed). Rows written before still hold `1`, `0` or NULL, so a rule like `state != 'true'` **can let through rows it used to hide**. `teeny deploy` lists the rules and action filters this applies to. If you use a text column as a flag, update the old rows, or make it a bool column. Bool, number, date and JSON values compare as before.
 
 ### Security
 
@@ -26,7 +22,6 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 - `type: 'json'` fields refused arrays (`Array values not supported at the moment`) although the docs say they hold an object or array. Arrays and objects are now accepted and stored as JSON text.
 - A where on a JSON path (`col ->> '$.x'`, `col -> '$.x'`) can now use an index on the same expression: the path is written into the SQL as a quoted literal instead of a bound parameter, which SQLite never matched to an index. Docs: how to declare such an index in `indexes.fields`, and why `teeny backup --remote` refuses while FTS tables exist.
 - Changing a column to `type: 'json'` copied existing values in unchecked, so after one invalid value (or an empty string) every `json_contains` on the column failed with "malformed JSON". The migration now stops first with `CHECK constraint failed: <table>.<column> has values that are not valid JSON - find them with ...` and changes nothing.
-- Text columns stored the text "true" as 1, "false" as 0 and "null" as NULL, so a sign-up with the name "null" failed. Text columns keep the text now. Values sent as text to bool and number columns (forms) are converted before the rules run, so `new.count != 1` also sees a "1" from a form.
 
 ## 0.1.2 - 2026-12-08
 

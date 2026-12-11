@@ -563,7 +563,7 @@ String literals can hold text in any script, including combining marks, CJK punc
 | `->`, `->>` | JSON extract (as JSON / as text) | `data ->> 'status' == 'active'` |
 | `+`, `-`, `*`, `/` | Arithmetic | `stock - reserved > 0` |
 
-**Write constants without quotes:** `published == true`, `count != 0`, `deleted_at == null`. Next to a text column, a quoted `'true'`, `'false'` or `'null'` is that text; anywhere else it is the constant. `teeny deploy` warns when a rule compares a text column with one of them.
+**Write constants without quotes:** `published == true`, `count != 0`, `deleted_at == null`. Quoted, `'true'`, `'false'`, `'null'`, `'0'` and `'1'` still mean the constant, also next to a text column.
 
 **Precedence:** comparisons bind tighter than `&` (AND), which binds tighter than `|` (OR). `a == 1 | b == 2 & c == 3` means `a == 1 | (b == 2 & c == 3)`; use parentheses for anything else. Strings can use single or double quotes; inside a TypeScript string, `"status == 'published'"` is the usual form. Expressions are flat: there is no `SELECT` subquery syntax.
 

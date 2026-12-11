@@ -9,7 +9,6 @@ import {InsertQuery} from '../../sql/build/insert'
 import {UPDATE_NEW_COL_ID, UpdateQuery} from '../../sql/build/update'
 import {DeleteQuery} from '../../sql/build/delete'
 import {queryToSqlQuery} from '../../sql/parse/parse'
-import {asText, isTextSqlType} from '../../sql/build/query'
 import {sqlExprSchema} from '../../types/zod/sqlSchemas';
 import {tableRulesDataSchema} from '../../types/zod/tableExtensionsSchema'
 import {TableFieldData} from '../../types/field'
@@ -84,7 +83,7 @@ export class TableRulesExtension extends TableExtension<TableRulesExtensionData>
  * JSON object/array literals are stored as their JSON text, so they are compared as that text.
  */
 export function columnDefaultValue(field: TableFieldData): SQLQuery | SQLLiteral {
-    const d = isTextSqlType(field.sqlType) ? asText(field.default) : field.default
+    const d = field.default
     if(d === undefined || d === null) return {l: null}
     if(typeof d === 'string') return {q: d}
     if((d as SQLLiteral).l !== undefined) {
