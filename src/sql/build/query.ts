@@ -85,6 +85,24 @@ const literalMapping = {
     NULL: 'NULL',
 } as any
 
+const quotedConstants: Record<string, boolean | number | null> = {
+    true: true, TRUE: true, false: false, FALSE: false, null: null, NULL: null, '0': 0, '1': 1,
+}
+
+/** A text column, going by SQLite's affinity rules; also true when the type isn't known. */
+export function isTextSqlType(sqlType?: string) {
+    return !sqlType || /char|clob|text/i.test(sqlType)
+}
+
+/**
+ * The constant that the text 'true', 'false', 'null', '0' or '1' stands for where text makes no sense: next to a bool,
+ * number or date column, or as its default. Anything else is returned as it is.
+ */
+export function quotedToConstant<T extends SQLLiteral | SQLQuery | string | undefined>(v: T): T | SQLLiteral {
+    const l = v && typeof v === 'object' ? (v as SQLLiteral).l : undefined
+    return typeof l === 'string' && Object.hasOwn(quotedConstants, l) ? {...v as SQLLiteral, l: quotedConstants[l]} : v
+}
+
 /**
  * @param redact force-mark the bound value as secret (never rendered by logSQLQuery). A
  *   SQLLiteral can also carry `redact: true` itself; either is enough.

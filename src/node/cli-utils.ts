@@ -16,6 +16,8 @@ import dotenv from 'dotenv'
 import {parse as jsoncParse, modify as jsoncModify, applyEdits as jsoncApplyEdits} from 'jsonc-parser'
 import {URL} from 'url'
 import {generateMigrations, nextUserIndex} from '../sql/schema/generateMigrations'
+import {jsonGuardMessages} from '../sql/schema/alterTable'
+import {rulesWithQuotedKeywords} from '../sql/parse/quotedKeywords'
 import {jsonStringify} from '../utils/string'
 import {databaseSettingsSchema} from '../types/zod/databaseSettingsSchema'
 import {assertTablesHaveAccessPolicy} from '../types/config/tableAccessPolicy'
@@ -1109,6 +1111,9 @@ export async function generateMigrationsDir(c: CliContext, clean = false, write 
     // Fail before any D1 / deploy call: a table with neither rules nor `public: true` is default-deny at
     // runtime, which is almost never intended. Covers generate, deploy (and the migrate alias) and build.
     assertTablesHaveAccessPolicy(config.config)
+    for (const {table, rule, expression} of rulesWithQuotedKeywords(config.config)) {
+        c.logger.warn(`${table}.${rule}: ${expression}\n  On a text column or JSON value, a quoted 'true', 'false', 'null', '0' or '1' is that text since 0.1.3, not the value. Remove the quotes if you mean the value.`)
+    }
 
     let deployed = true // todo name to deployedMigrations
     let lastConfig: DatabaseSettings|undefined = undefined
@@ -1961,9 +1966,15 @@ export async function migrateAndDeploy(c: CliContext, clean: boolean, doMigrate:
                             body: JSON.stringify({migrations, settings: deploySettings, lastVersion: lastVersion ?? null}),
                         }
                         // Still warming up after a fresh deploy: retry only answers that prove the worker didn't apply anything
-                        const json = !c.isLocal && deployRoute
-                            ? await fetchWorkerAfterDeploy(c, '/api/v1/migrations', applyRequest, {networkErrors: false, serverErrors: rebindWorker, timeoutMs: APPLY_MIGRATIONS_TIMEOUT_MS})
-                            : await fetchWorker(c, '/api/v1/migrations', applyRequest, false, true, APPLY_MIGRATIONS_TIMEOUT_MS)
+                        const json = await (!c.isLocal && deployRoute
+                            ? fetchWorkerAfterDeploy(c, '/api/v1/migrations', applyRequest, {networkErrors: false, serverErrors: rebindWorker, timeoutMs: APPLY_MIGRATIONS_TIMEOUT_MS})
+                            : fetchWorker(c, '/api/v1/migrations', applyRequest, false, true, APPLY_MIGRATIONS_TIMEOUT_MS)
+                        ).catch((e: any) => {
+                            // The worker hides SQL errors unless RESPOND_WITH_ERRORS is on, so name the checks that can stop this migration
+                            const checks = (newMigrations ?? []).flatMap(m => jsonGuardMessages(m.sql))
+                            if (checks.length) e.message += `\nPossible cause, nothing was changed:\n${checks.map(m => '  - ' + m).join('\n')}`
+                            throw e
+                        })
                         applied = json.applied || []
                     } else {
                         applied = await c.getDb(deploySettings).migrationHelper.apply(migrations, deploySettings, lastVersion ?? null)
