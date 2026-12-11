@@ -20,7 +20,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 - `teeny secrets --set NAME` saved the value in `.prod.vars` without quotes, so a value with a `#`, outer spaces or outer quotes read back shortened and the next `--upload` replaced the right secret with the short one. The value is quoted when it needs it. If you set such a secret with 0.1.2, set it again.
 - `type: 'json'` fields refused arrays (`Array values not supported at the moment`) although the docs say they hold an object or array. Arrays and objects are now accepted and stored as JSON text.
-- A where on a JSON path (`col ->> '$.x'`, `col -> '$.x'`) can now use an index on the same expression: the path is written into the SQL as a quoted literal instead of a bound parameter, which SQLite never matched to an index. Docs: how to declare such an index in `indexes.fields`, and why `teeny backup --remote` refuses while FTS tables exist.
+- A where on a JSON path (`col ->> '$.x'`, `col -> '$.x'`) can now use an index on the same expression: the path is written into the SQL as a quoted literal instead of a bound parameter, which SQLite never matched to an index. A path containing `{:` is refused now, and one containing `*` in `select`. Docs: how to declare such an index in `indexes.fields`, and why `teeny backup --remote` refuses while FTS tables exist.
 - Changing a column to `type: 'json'` copied existing values in unchecked, so after one invalid value (or an empty string) every `json_contains` on the column failed with "malformed JSON". The migration now stops first with `CHECK constraint failed: <table>.<column> has values that are not valid JSON - find them with ...` and changes nothing.
 
 ## 0.1.2 - 2026-12-08

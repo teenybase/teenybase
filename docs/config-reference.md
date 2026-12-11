@@ -874,6 +874,7 @@ Built on SQLite FTS5. Enables fast text search across specified columns.
 
 
 **Exporting a D1 database with FTS:** D1 [can't export a database that has virtual tables](https://developers.cloudflare.com/d1/best-practices/import-export-data/) in a form D1 imports again, so `teeny backup --remote` refuses while FTS tables exist. The FTS index holds nothing that isn't in the table (creating it fills it from the table's rows), so it can be dropped and recreated without losing anything: remove `fullTextSearch` from the config and deploy, export, then add it back and deploy again.
+
 ---
 
 ## Email Configuration
