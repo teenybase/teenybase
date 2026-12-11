@@ -178,14 +178,14 @@ describe('rowid and order parsing', () => {
     // sort alias and DESC/ASC tested via the f() helper (no column checking needed)
     test('DESC keyword in order', () => expect(f('created DESC', 'test', true, true)).not.toContain('error'))
     test('ASC keyword in order', () => expect(f('title ASC', 'test', true, true)).not.toContain('error'))
-    // B12: next to anything but a text column, a quoted keyword is the constant (text columns: test/quotedKeywords.test.ts)
+    // a quoted keyword is the constant; rules rely on it: test/worker/quotedConstants.test.ts
     test('quoted 1 next to ->> is the number', () => expect(f("metadata ->> '$.version' == '1'", "test", true, true)).toBe(`((([test].[metadata]) ->> ('$.version')) IS 1)`))
     // B11: JSON paths are SQL literals (so expression indexes match), quotes escaped
     test('json path is a literal', () => expect(f("data -> '$.a.b'", "test", true, true)).toBe(`(([test].[data]) -> ('$.a.b'))`))
     test("json path quotes are escaped", () => expect(f("data ->> '$.a\\' OR 1=1 --' == 'x'", "test", true, true)).toBe(`((([test].[data]) ->> ('$.a'' OR 1=1 --')) IS "x")`))
     test('json path 0 is the array position', () => expect(f("data ->> '0' == 'x'", "test", true, true)).toBe('((([test].[data]) ->> 0) IS "x")'))
-    test('quoted null next to a column of unknown type is NULL', () => expect(f("name == 'null'", "test", true, true)).toBe('(([test].[name]) IS NULL)'))
-    test('quoted true next to a column of unknown type is 1', () => expect(f("flag == 'true'", "test", true, true)).toBe('(([test].[flag]) IS 1)'))
+    test('quoted null is NULL', () => expect(f("name == 'null'", "test", true, true)).toBe('(([test].[name]) IS NULL)'))
+    test('quoted true is 1', () => expect(f("flag == 'true'", "test", true, true)).toBe('(([test].[flag]) IS 1)'))
     test('unquoted true is 1', () => expect(f("flag == true", "test", true, true)).toBe('(([test].[flag]) IS 1)'))
     test("json path with {: is refused", () => expect(f("data ->> '$.{:x}' == 'y'", "test", true, true)).toBe('Invalid JSON path - "{:" is not allowed'))
 });
