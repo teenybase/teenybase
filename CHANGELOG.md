@@ -1,12 +1,17 @@
 # Changelog
 
-All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) with the usual 0.x caveat that minor versions may break the API.
+All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/). Before 1.0 any version may contain breaking changes; they come first in its entry, under Breaking.
 
 ## 0.1.3 - 2026-12-11
 
 ### Breaking
 
-- Quoted `'true'`, `'false'`, `'null'`, `'0'` and `'1'` in rules and filters are compared as text now, not as the constants they look like. A rule like `published == 'true'` on a bool column stops matching: write `published == true`. (`status == '1'` on a number column still matches: SQLite converts the text for the column.)
+- Next to a **text column or a JSON value** (`data ->> '$.x'`), a quoted `'true'`, `'false'`, `'null'`, `'0'` or `'1'` in a rule or filter is that text now, not the constant. `==` can stop matching, and **`!=` can let through rows it used to hide**: `data ->> '$.hidden' != 'true'` matches a JSON `true`, and `title != 'null'` matches rows without a title. Remove the quotes when you mean the value (`data ->> '$.hidden' != true`). `teeny deploy` lists the rules this applies to. Next to a bool, number or date column nothing changes: quoted or not, it is the constant.
+- A quoted number as a JSON path is an object key now: `data ->> '0'` no longer reads the first element of an array. Write `data ->> 0`.
+
+### Security
+
+- A blank `select` (`?select=%20`, `?select=,`, `{"select": []}`) on `select`, `list` and `view` returned every column, including `noSelect` ones: on an auth table, the password hash and salt. Anyone who may read a row could do it; `listRule` and `viewRule` still limited the rows. Every version up to 0.1.2 is affected. A blank `select` is now the same as none, and a request that leaves no readable column is refused with `400`.
 
 ### Added
 

@@ -224,7 +224,7 @@ The `sqlType` property maps to the actual SQLite column type used in DDL.
 | `real` | REAL | Floating-point numbers. |
 | `boolean` | NUMERIC | Stored as 0/1 in SQLite. |
 | `blob` | BLOB | Binary data. |
-| `json` | TEXT | Stored as JSON string. Can use `json_valid()` CHECK constraint. Changing an existing column to `type: 'json'` stops the migration if a row holds invalid JSON (empty strings and JSON5 such as `{a:1}` included); the error names the column and the query that finds the rows. |
+| `json` | TEXT | Stored as JSON string. Can use `json_valid()` CHECK constraint. Changing an existing column to `type: 'json'` stops the migration if a row holds invalid JSON (empty strings and JSON5 such as `{a:1}` included); `teeny deploy` then names the column and the query that finds the rows. |
 | `timestamp` | TEXT | ISO 8601 datetime string. Used with `CURRENT_TIMESTAMP`. |
 | `datetime` | TEXT | Alias for timestamp. |
 | `date` | TEXT | Date-only string. |
@@ -562,6 +562,8 @@ String literals can hold text in any script, including combining marks, CJK punc
 | `@@` | `MATCH` (FTS5) | `articles @@ 'search term'` |
 | `->`, `->>` | JSON extract (as JSON / as text) | `data ->> 'status' == 'active'` |
 | `+`, `-`, `*`, `/` | Arithmetic | `stock - reserved > 0` |
+
+**Write constants without quotes:** `published == true`, `count != 0`, `deleted_at == null`. Next to a bool, number or date column, a quoted `'true'`, `'false'`, `'null'`, `'0'` or `'1'` means the same constant. Next to a text column or a JSON value (`data ->> '$.hidden'`) it is the text, so `data ->> '$.hidden' != 'true'` also matches a JSON `true`. `teeny deploy` warns about rules like that.
 
 **Precedence:** comparisons bind tighter than `&` (AND), which binds tighter than `|` (OR). `a == 1 | b == 2 & c == 3` means `a == 1 | (b == 2 & c == 3)`; use parentheses for anything else. Strings can use single or double quotes; inside a TypeScript string, `"status == 'published'"` is the usual form. Expressions are flat: there is no `SELECT` subquery syntax.
 
