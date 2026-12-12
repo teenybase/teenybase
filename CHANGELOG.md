@@ -11,10 +11,11 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 ### Added
 
 - `emailCode.maxDailyFailures` (opt-in): code attempts allowed per address in 24 hours across all codes (a successful login clears the count); once reached, code login for that address fails until the window ends. Anyone who knows an address can trigger that lockout (silently, with a few requests), so pair it with a per-IP rate limit. Without it each new code allowed `maxAttempts` more guesses.
-- `db.kv.deleteExpired(limit)` deletes expired internal-KV rows (sessions, verification and reset tokens, login codes), which every read ignores but nothing removed. A partial index on `expiry` keeps it from scanning the table: `deleteExpired` creates it if it's missing, and a new setup migration (`00002_internal_kv_expiry_index.sql`) records it on the next deploy that changes the config; if you commit `migrations/`, the file appears there on the deploy after that. Call it from a cron job or an admin route.
+- `db.kv.deleteExpired(limit)` deletes expired internal-KV rows (sessions, verification and reset tokens, login codes), which every read ignores but nothing removed. A partial index on `expiry` keeps it from scanning the table: `deleteExpired` creates it if it's missing, and a new setup migration (`00002_internal_kv_expiry_index.sql`) records it once a deploy runs setup on 0.1.4: on a remote upgrade the first deploy still runs setup on the old worker, so it's the second deploy that changes the config (the file appears in a committed `migrations/` after that). Call it from a cron job or an admin route.
 
 ### Fixed
 
+- Without an ExecutionContext (for example `app.request()` in tests), sign-up with `autoSendVerificationEmail` and `request-login-code` answered 500. The work now runs before the response there (on Cloudflare it always runs after it).
 - Password reset and verification emails could each be sent several times by concurrent requests inside `passwordResetEmailDuration` / `emailVerifyEmailDuration` (the check and the marker were separate steps). The interval is now claimed atomically before sending, and freed again if the send fails.
 - A negative `passwordResetEmailDuration` / `emailVerifyEmailDuration` means no interval (as before), and the verification email sent at sign-up goes through the same after-response path as the others.
 

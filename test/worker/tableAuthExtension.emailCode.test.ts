@@ -5,6 +5,7 @@ import app from './sampleHonoApp'
 import {EmailSendClient} from '../../src/worker/email/send-email'
 import {hmacSha256Hex} from '../../src/worker/util/hash'
 import {setup} from '../data/drive1/setup'
+import {TableAuthExtension} from '../../src/worker/extensions/tableAuthExtension'
 
 // Email code (passwordless OTP) login: /auth/request-login-code + /auth/login-with-code.
 //
@@ -661,4 +662,32 @@ test('a negative passwordResetEmailDuration means no interval', async () => {
     sent = []
     for (let i = 0; i < 2; i++) expect((await call('table/users/auth/request-password-reset', {email: 'nointerval@example.com'}, {settings})).status).toEqual(200)
     expect(sent.map(s => s.to)).toEqual(['nointerval@example.com', 'nointerval@example.com'])
+})
+
+// The answer must not wait for the account lookup: if it did, its timing would tell whether the address has an account
+test.each(['request-password-reset', 'request-login-code'])('%s answers before the account lookup finishes', async (route) => {
+    const settings = codeSettings()
+    let release!: () => void
+    const held = new Promise<void>(r => { release = r })
+    const realFind = (TableAuthExtension.prototype as any).findUser
+    const spy = vi.spyOn(TableAuthExtension.prototype as any, 'findUser').mockImplementation(async function (this: any, ...args: any[]) {
+        await held
+        return realFind.apply(this, args)
+    })
+    try {
+        const ctx = createExecutionContext()
+        const res = await Promise.race([
+            app.fetch(new Request('https://example.com/api/v1/table/users/auth/' + route, {
+                method: 'POST', body: JSON.stringify({email: 'held@example.com'}),
+                headers: {'Content-Type': 'application/json', '$DB_TEST_DATABASE_SETTINGS': JSON.stringify(settings)},
+            }), env, ctx),
+            new Promise<'waited'>(r => setTimeout(() => r('waited'), 2000)),
+        ])
+        expect(res === 'waited' ? res : (res as Response).status).toEqual(200)
+        release()
+        await waitOnExecutionContext(ctx)
+    } finally {
+        release()
+        spy.mockRestore()
+    }
 })

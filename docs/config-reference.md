@@ -355,7 +355,7 @@ How it behaves:
 - `signUp: true` creates the user the same way OAuth first login does: through the auth extension directly, not through `insert`, so the table's `createRule` is **not** evaluated. The new row gets `email_verified = true`, a username derived from the email, `name = 'User'` (when there's an `auth_name` field), a random password (when passwords are enabled), and your field defaults for everything else (e.g. `role`). Fields that are `notNull` without a default make the first login fail, as with OAuth.
 - The email is normalised with the same rules as sign-up and login (see `normalizeEmail`), and disposable domains on `EMAIL_BLOCKLIST` are rejected.
 - There is no per-IP limit: put a [Cloudflare rate-limiting rule](https://developers.cloudflare.com/waf/rate-limiting-rules/) in front of `request-login-code`. Each new code allows `maxAttempts` more guesses, so with the defaults an attacker spread over many IPs gets about 5 guesses a minute per address (each one also emails the owner). Set `maxDailyFailures` to cap code attempts per address per day (see its trade-off above).
-- `request-login-code` answers before it looks up the account; the lookup, the code and the email run after the response. So neither the response nor its timing tells a caller whether an account exists, and delivery failures are only logged (`console.error`), never returned.
+- `request-login-code` answers before it looks up the account; the lookup, the code and the email run after the response. So neither the response nor its timing tells a caller whether an account exists, and delivery failures are only logged (`console.error`), never returned. (Without an ExecutionContext, as in `app.request()` tests, that work runs before the response instead.)
 
 **OAuth:**
 
