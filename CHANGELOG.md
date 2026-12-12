@@ -2,7 +2,7 @@
 
 All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) with the usual 0.x caveat that minor versions may break the API.
 
-## 0.1.4 - 2026-12-09
+## 0.1.4 - 2026-12-12
 
 ### Breaking
 
@@ -27,10 +27,15 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 ### Added
 
 - `defaultLimit` and `maxLimit` (database-wide and per table) for `select`, `list` and action select steps, and `skipTotal=true` on `list` to skip the count query. Unset by default, so nothing changes until you set them.
-- `omitByDefault` on a field leaves it out when a request sends no `select` (it is returned when `select` names it or is `*`), and `selectAll: false` on a table refuses `select=*` and returns only the primary key when no `select` is sent. Both off by default.
+- `omitByDefault` on a field leaves it out when a request sends no `select` (it is returned when `select` names it or is `*`), and `selectAll: false` on a table refuses `select=*` and returns only the primary key when no `select` is sent. Both off by default. Expanding a relation without naming columns follows both (no `omitByDefault` columns; only the key of a `selectAll: false` table), and `selectAll: false` also refuses `returning: '*'`.
 - `parseJson` on a `type: 'json'` field returns it parsed (an object or array) in API responses; off by default. Use it only for columns that hold plain JSON: a value that doesn't parse comes back as text.
 - Email code login (passwordless, opt-in): `emailCode: {enabled: true}` on the auth extension adds `POST /auth/request-login-code` and `POST /auth/login-with-code`. Codes are stored only as an HMAC, with an expiry, an atomic attempt limit and a per-address resend interval; `signUp: true` creates the account on the first code. It signs in like OAuth (takes over a row whose email was never proven, runs `db.onSignIn`, records the identity). There is no per-IP limit: put a Cloudflare rate-limiting rule in front of `request-login-code`. New `emailTemplates.loginCode`.
 - `InternalKV.claim`, `incrementCounter`, `incrementJsonField` and `removeIfJsonField`: single-statement atomic helpers. `EmailSendClient.hasProvider`.
+
+### Changed
+
+- `EmailSendClient.sendActionText` takes `ActionTextProps` (no `action_link`), so TypeScript reports an `action_link` passed to it.
+- Mock email mode (`email.mock`) also prints the plain-text body to the console, so login codes and reset links can be read during development.
 
 ### Fixed
 
