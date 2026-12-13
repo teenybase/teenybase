@@ -64,6 +64,12 @@ describe('teeny secrets', () => {
         expect(uploads()).toEqual([{B: 'new'}, {B: 'new'}])
     })
 
+    it('--set replaces a multi-line value whole, keeping the other entries', () => {
+        fs.writeFileSync(path.join(root, '.prod.vars'), 'ADMIN_SERVICE_TOKEN=t\nOTHER=correct\nB="old\nOTHER=embedded\n"\nC=3\n')
+        expect(teeny(['--set', 'B', '--yes'], 'new').status).toBe(0)
+        expect(dotenv.parse(prodVars())).toEqual({ADMIN_SERVICE_TOKEN: 't', OTHER: 'correct', B: 'new', C: '3'})
+    })
+
     it('--set adds a new name to .prod.vars', () => {
         expect(teeny(['--set', 'NEW_KEY', '--yes'], 'v').status).toBe(0)
         expect(uploads()).toEqual([{NEW_KEY: 'v'}])

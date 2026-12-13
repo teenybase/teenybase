@@ -6,7 +6,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Fixed
 
-- `teeny secrets --set NAME` updated the first `NAME=` line of `.prod.vars`, but dotenv reads the last, so with a name declared twice a later upload restored the old value. It updates the last one now.
+- `teeny secrets --set NAME` edited `.prod.vars` line by line, so a quoted value over several lines kept its other lines, and with a name declared twice the first was changed while dotenv reads the last; a later upload then sent the old value. Declarations are now found as dotenv reads them, replaced by one, and the file is checked to read back the same apart from that name (otherwise `--set` stops before uploading).
 
 ## 0.1.4 - 2026-12-12
 

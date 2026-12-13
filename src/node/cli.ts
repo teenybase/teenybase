@@ -13,7 +13,7 @@ import {loadConfigFromFile} from './config'
 import {
     applyTargetMode,
     appendOrUpdateProdVars,
-    dotenvValue,
+    dotenvWithValue,
     AUTO_CREATE,
     CliContext,
     deduplicateOptions,
@@ -309,7 +309,8 @@ cli
             if (setName !== undefined) {
                 const value = await readSecretValue(setName)
                 // refuse a value .prod.vars can't hold before uploading it, not after
-                if (fs.existsSync(path.join(c.root, prodVars))) dotenvValue(setName, value)
+                const prodVarsPath = path.join(c.root, prodVars)
+                if (fs.existsSync(prodVarsPath)) dotenvWithValue(fs.readFileSync(prodVarsPath, 'utf8'), setName, value)
                 envRes.secrets = {[setName]: value}
             }
             else if (options.only !== undefined) envRes.secrets = selectSecrets(envRes.secrets ?? {}, options.only)

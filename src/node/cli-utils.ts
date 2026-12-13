@@ -1351,29 +1351,42 @@ export function dotenvValue(key: string, value: string): string {
 }
 
 /**
- * Append or update a key=value in a dotenv-style file without clobbering other entries.
+ * The text of a dotenv file with `key` set to `value`. Every declaration of `key` is found with dotenv's own pattern
+ * (so a quoted value over several lines is one declaration) and replaced by a single one where the last stood, or
+ * the declaration is appended. Throws, before anything is written or uploaded, when the result wouldn't read back
+ * as the same entries with `key` changed.
+ */
+export function dotenvWithValue(content: string, key: string, value: string, fileName = prodVars): string {
+    const src = content.replace(/\r\n?/g, '\n') // as dotenv reads it
+    // dotenv 17's LINE pattern (lib/main.js)
+    const LINE = /(?:^|^)\s*(?:export\s+)?([\w.-]+)(?:\s*=\s*?|:\s+?)(\s*'(?:\\'|[^'])*'|\s*"(?:\\"|[^"])*"|\s*`(?:\\`|[^`])*`|[^#\r\n]+)?\s*(?:#.*)?(?:$|$)/mg
+    // a match can include the blank lines around a declaration: keep those, replace only the declaration itself
+    const spans = [...src.matchAll(LINE)].filter(m => m[1] === key)
+        .map(m => [m.index! + m[0].length - m[0].trimStart().length, m.index! + m[0].trimEnd().length] as const)
+    const declaration = `${key}=${dotenvValue(key, value)}`
+    let out = ''
+    if (spans.length) {
+        let pos = 0
+        spans.forEach(([start, end], i) => {
+            out += src.slice(pos, start) + (i === spans.length - 1 ? declaration : '')
+            pos = end
+        })
+        out += src.slice(pos)
+    } else {
+        out = src + (src === '' || src.endsWith('\n') ? '' : '\n') + declaration + '\n'
+    }
+    const sorted = (o: Record<string, string>) => JSON.stringify(Object.entries(o).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+    if (sorted(dotenv.parse(out)) !== sorted({...dotenv.parse(src), [key]: value}))
+        throw new Error(`Can't save ${key} in ${fileName} without changing its other entries; edit ${fileName} by hand`)
+    return out
+}
+
+/**
+ * Set key=value in a dotenv-style file without changing other entries (see dotenvWithValue).
  */
 function appendOrUpdateFile(filePath: string, key: string, value: string): void {
-    let content = ''
-    if (fs.existsSync(filePath)) {
-        content = fs.readFileSync(filePath, 'utf8')
-    }
-    const lines = content.split('\n')
-    // dotenv takes the last declaration of a name, so that's the one to update
-    const idx = lines.findLastIndex(l => l.trimStart().startsWith(key + '='))
-    const newLine = `${key}=${dotenvValue(key, value)}`
-    if (idx >= 0) {
-        lines[idx] = newLine
-    } else {
-        // Append, ensuring there's a newline before if file doesn't end with one
-        if (lines.length > 0 && lines[lines.length - 1] === '') {
-            lines[lines.length - 1] = newLine
-            lines.push('')
-        } else {
-            lines.push(newLine)
-        }
-    }
-    fs.writeFileSync(filePath, lines.join('\n'))
+    const content = fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : ''
+    fs.writeFileSync(filePath, dotenvWithValue(content, key, value, path.basename(filePath)))
 }
 
 /**
