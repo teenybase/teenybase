@@ -2,6 +2,12 @@
 
 All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) with the usual 0.x caveat that minor versions may break the API.
 
+## Unreleased
+
+### Fixed
+
+- `teeny secrets --set NAME` updated the first `NAME=` line of `.prod.vars`, but dotenv reads the last, so with a name declared twice a later upload restored the old value. It updates the last one now.
+
 ## 0.1.4 - 2026-12-12
 
 ### Breaking

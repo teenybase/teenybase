@@ -1359,7 +1359,8 @@ function appendOrUpdateFile(filePath: string, key: string, value: string): void 
         content = fs.readFileSync(filePath, 'utf8')
     }
     const lines = content.split('\n')
-    const idx = lines.findIndex(l => l.trimStart().startsWith(key + '='))
+    // dotenv takes the last declaration of a name, so that's the one to update
+    const idx = lines.findLastIndex(l => l.trimStart().startsWith(key + '='))
     const newLine = `${key}=${dotenvValue(key, value)}`
     if (idx >= 0) {
         lines[idx] = newLine

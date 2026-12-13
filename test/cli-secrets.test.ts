@@ -56,6 +56,14 @@ describe('teeny secrets', () => {
         expect(prodVars()).toBe('ADMIN_SERVICE_TOKEN=t\nA=1\nB=new-b\n')
     })
 
+    it('--set updates the declaration dotenv reads when a name appears twice', () => {
+        fs.writeFileSync(path.join(root, '.prod.vars'), 'ADMIN_SERVICE_TOKEN=t\nB=first\nB=current\n')
+        expect(teeny(['--set', 'B', '--yes'], 'new').status).toBe(0)
+        expect(dotenv.parse(prodVars()).B).toBe('new')
+        expect(teeny(['--upload', '--only', 'B', '--yes']).status).toBe(0)
+        expect(uploads()).toEqual([{B: 'new'}, {B: 'new'}])
+    })
+
     it('--set adds a new name to .prod.vars', () => {
         expect(teeny(['--set', 'NEW_KEY', '--yes'], 'v').status).toBe(0)
         expect(uploads()).toEqual([{NEW_KEY: 'v'}])
