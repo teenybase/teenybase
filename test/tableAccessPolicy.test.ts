@@ -93,5 +93,7 @@ describe('hidden fields in a full-text search index', () => {
         expect(hiddenFullTextSearchFields(settings(table('posts')))).toEqual([])
         expect(hiddenFullTextSearchFields({tables: [null, {name: 'x'}, {name: 'y', fullTextSearch: {fields: ['missing']}}]} as any)).toEqual([])
         expect(() => assertNoHiddenFullTextSearchFields(withFts(['title']))).not.toThrow()
+        // malformed shapes are left to the settings schema
+        expect(hiddenFullTextSearchFields({tables: [{name: 'a', fullTextSearch: {fields: 's'}, fields: []}, {name: 'b', fullTextSearch: {fields: ['x']}, fields: {}}]} as any)).toEqual([])
     })
 })

@@ -38,7 +38,7 @@ export const zSQLQueryOrLiteral = zSQLQuery.or(zSQLLiteral)
 export const zOnConflict = z.enum(['ABORT', 'FAIL', 'IGNORE', 'REPLACE', 'ROLLBACK'])
 export const selectSchema = z.object({
     where: sqlExprSchema.optional(),
-    limit: z.coerce.number().int().optional(),
+    limit: z.coerce.number().optional(),
     offset: z.coerce.number().optional(),
     order: sqlColListSchemaOrder2.optional(),
     sort: sqlColListSchemaOrder2.optional(), // alias for order (PocketBase convention)
@@ -126,7 +126,7 @@ const zTypedSelectQuery = z.object({
     where: zSQLQueryOrLiteralObj.optional(),
     orderBy: z.string().or(z.array(z.string())).optional(),
     groupBy: z.array(z.string()).optional(),
-    limit: z.number().int().optional(),
+    limit: z.number().optional(),
     offset: z.number().optional(),
     params: z.record(z.string(), z.any()).optional(),
 }).passthrough()

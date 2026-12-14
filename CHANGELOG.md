@@ -8,19 +8,23 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 - `teeny deploy` (and `generate`, `build`) stops when `fullTextSearch.fields` includes a hidden field. Remove it from the index, or drop `noSelect` if it may be read.
 - Text written to a number or yes/no column must be a number: `"5"`, `" -2.5 "` and `"1e3"` are converted before the rules run, `"true"`/`"false"`/`"1"`/`"0"` for yes/no columns, and empty text is stored as NULL (a blank form field). Other text, such as `"abc"` or `"yes"`, gets `400 <field> must be a number` (or `must be true or false`); it used to be stored as text in the number column. Whole numbers past 2^53 sent as text to an integer column are refused too, since they can't be kept exactly.
+- `set`/`expr` expressions written to a number or yes/no column are cast with `CAST(… AS NUMERIC)` before the rules run. Text that isn't a number becomes its leading number or 0 (`concat('5','abc')` → 5, `datetime('now')` → 2026); it used to be stored as text.
+- Rules comparing a number column with a quoted number (`new.amt == '2.5'`) no longer match a value sent as text, since the value is now a number. Compare with unquoted numbers: `new.amt == 2.5`.
+- A checkbox's default `"on"` (or `"yes"`, `"2"`) for a yes/no column is a 400; give checkboxes `value="true"`.
+- `limit` and `offset` must be whole numbers: `limit=1.5` was SQLite's "datatype mismatch", now `400 limit must be a whole number`; `limit=-1.5` no longer means "no limit".
+- JSON paths in `select` need an alias again (`data ->> '$.x' => x`), as up to 0.1.2. In 0.1.3 and 0.1.4 a path without one returned a key like `([t].[data]) ->> ('$.x')`; now it's a 400.
 
 ### Security
 
 - A hidden field (`noSelect`, password or salt) listed in `fullTextSearch.fields` could be matched by a search over the whole table (`posts @@ 'top*'`), so its value could be guessed prefix by prefix. `teeny generate`, `deploy` and `build` now refuse such a config. Every version up to 0.1.4 is affected.
-- A number sent as text got past `createRule`/`updateRule` checks on `new.*`: `{"amt": "-5"}` passed `new.amt >= 0` (text compares above every number) and SQLite then stored -5. The same worked with `"01"` or `"1.0"` against `new.n != 1`, and through `set`/`expr` expressions. Values for number and yes/no columns are now converted before the rules, and expressions are cast like the column stores them (`CAST(… AS NUMERIC)`). Every version up to 0.1.4 is affected.
+- A number sent as text got past `createRule`/`updateRule` checks on `new.*`: `{"amt": "-5"}` passed `new.amt >= 0` (text compares above every number) and SQLite then stored -5. The same worked with `"01"` or `"1.0"` against `new.n != 1`, and through `set`/`expr` expressions. Values for number and yes/no columns are now converted before the rules, and `set`/`expr` expressions on those columns are cast with `CAST(… AS NUMERIC)`, so the rule sees the stored number. Every version up to 0.1.4 is affected.
 
 ### Fixed
 
 - Reset and verification emails: the token is saved before the email is sent, so its link works once it arrives. Before, a failed save after a sent email left a link that didn't work and freed the interval, so a retry sent again inside it.
 - `refresh-token` with a malformed token (not a JWT) answers `401 Invalid token` instead of 500.
-- A fractional `limit` (`limit=1.5`) is a 400 from validation instead of SQLite's "datatype mismatch".
 - Missing from the 0.1.4 notes: `InternalKV.setup()` returns an array of entries (it returned one entry or null), and `InternalKV.previewIndexEntry` is new; the no-ExecutionContext fix also covers `login-with-code`; and the reset and verification interval keys were renamed, so an interval running during the upgrade to 0.1.4 was forgotten (one extra email possible in the first two minutes).
-- JSON paths in `select` (since 0.1.3): a path without an alias returned a key like `([t].[data]) ->> ('$.x')` instead of a 400 asking for an alias, as up to 0.1.2; and a path containing `*` (`metadata ->> 'a*b' => z`) was refused as a wildcard.
+- JSON paths in `select`: a path containing `*` (`metadata ->> 'a*b' => z`) was refused as a wildcard (since 0.1.3).
 - `teeny secrets --set NAME` edited `.prod.vars` line by line, so a quoted value over several lines kept its other lines, and with a name declared twice the first was changed while dotenv reads the last; a later upload then sent the old value. Declarations are now found as dotenv reads them, replaced by one, and the file is checked to read back the same apart from that name (otherwise `--set` stops before uploading).
 
 ## 0.1.4 - 2026-12-12

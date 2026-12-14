@@ -351,6 +351,9 @@ export class $Table<T extends $Env = any>{
             // throw new ProcessErrore: 'Invalid query')
         }
 
+        // checked here rather than in the settings schema, so a saved action with an odd limit doesn't fail every request
+        for (const k of ['limit', 'offset'] as const)
+            if(query[k] !== undefined && query[k] !== null && !Number.isInteger(query[k])) throw new ProcessError(`${k} must be a whole number`, 400)
         query.limit = this._effectiveLimit(query.limit)
         await this.onSelectParse(query)
 
@@ -488,9 +491,12 @@ export class $Table<T extends $Env = any>{
                 else throw new ProcessError(`${key} must be true or false`, 400)
                 continue
             }
-            // the literals SQLite turns into numbers for a numeric column: optional sign, digits with a dot, exponent
-            if(!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(text)) throw new ProcessError(`${key} must be a number`, 400)
+            // the literals SQLite turns into numbers for a numeric column: optional sign, digits with a dot, exponent.
+            // Each run of digits has one way to match, so a long input that fails costs linear time, not quadratic.
+            if(!/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) throw new ProcessError(`${key} must be a number`, 400)
             const n = Number(text)
+            // past ~1.8e308 a JS number is Infinity, which D1 would store as NULL
+            if(!Number.isFinite(n)) throw new ProcessError(`${key} is too large: send it as a smaller number`, 400)
             // SQLite keeps a whole number exactly in an integer column; a JS number can't past 2^53
             if(Number.isInteger(n) && !Number.isSafeInteger(n) && !/real|floa|doub/.test(String(field.sqlType ?? '').toLowerCase()))
                 throw new ProcessError(`${key} is too large to store exactly: send it as a smaller number`, 400)

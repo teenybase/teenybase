@@ -98,8 +98,14 @@ test('FormData: an integer relation value "1" is stored and compared as a number
     expect(await res.json()).toEqual([{id: expect.any(Number), user_id: 1}])
 })
 
-test('a fractional limit is a clear 400', async () => {
-    const r = await get(base, 'select?select=id&limit=1.5')
-    expect(r.status).toEqual(400)
-    expect(JSON.stringify(r.json)).not.toMatch(/datatype mismatch/)
+test('a fractional limit or offset is a clear 400', async () => {
+    for (const q of ['limit=1.5', 'offset=1.5']) {
+        const r = await get(base, 'select?select=id&' + q)
+        expect([q, r.status, (r.json as any)?.message]).toEqual([q, 400, q.split('=')[0] + ' must be a whole number'])
+    }
+})
+
+test('a saved action with a fractional limit does not break other requests', async () => {
+    const c = cfg(c => { c.actions = [...(c.actions ?? []), {name: 'odd_limit', steps: {type: 'SELECT', table: 'users', selects: ['id'], limit: 1.5}}] })
+    expect((await get(c, 'select?select=id&limit=1')).status).toEqual(200)
 })

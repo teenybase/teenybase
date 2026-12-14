@@ -45,12 +45,15 @@ export function assertTablesHaveAccessPolicy(settings: Pick<DatabaseSettings, 't
  */
 export function hiddenFullTextSearchFields(settings: Pick<DatabaseSettings, 'tables'>): string[] {
     const tables = Array.isArray(settings?.tables) ? settings.tables : []
-    return tables.flatMap(t => (t?.fullTextSearch?.fields ?? [])
-        .filter(name => {
-            const field = (t.fields ?? []).find(f => f?.name === name)
+    return tables.flatMap(t => {
+        const searched = t?.fullTextSearch?.fields, fields = t?.fields
+        // malformed shapes are left to the settings schema, which explains them better
+        return Array.isArray(searched) && Array.isArray(fields) ? searched.map(name => ({t, name, fields})) : []
+    }).filter(({name, fields}) => {
+            const field = fields.find(f => f?.name === name)
             return !!field && !isFieldSelectable(field, false)
         })
-        .map(name => `${t.name}.${name}`))
+        .map(({t, name}) => `${t.name}.${name}`)
 }
 
 /** Throws when a hidden field is in a full-text search index. Used by `teeny generate`, `teeny deploy` and `teeny build`. */

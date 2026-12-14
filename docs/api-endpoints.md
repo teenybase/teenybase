@@ -35,7 +35,7 @@ All CRUD endpoints respect row-level security rules defined in your config.
 
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
-| `values` | object or object[] | Yes | Field values. Array for batch insert; every row must set the same fields (use `null` where a row has no value), otherwise 400 naming the row and field. |
+| `values` | object or object[] | Yes | Field values. Array for batch insert; every row must set the same fields (use `null` where a row has no value), otherwise 400 naming the row and field. Number and yes/no fields take numbers, booleans, or text that is one (`"5"`, `"true"`); empty text is NULL, other text (including a checkbox's default `"on"`) is a 400. |
 | `returning` | string or string[] | No | Fields to return. `"*"` for all. **Without this, response is empty.** |
 | `or` | string | No | Conflict handling: `"IGNORE"`, `"REPLACE"`, `"ABORT"`, `"FAIL"`, `"ROLLBACK"`. `"REPLACE"` is admin-only on tables with rules (see below). |
 
@@ -63,8 +63,8 @@ All CRUD endpoints respect row-level security rules defined in your config.
 | `where` | string | No | Filter expression (e.g., `author_id == 'abc'`, `published == true & title != null`) |
 | `order` | string or string[] | No | Sort: `"-created"` (DESC), `"+title"` (ASC), `"created DESC"`. Comma-separated or array for multiple. |
 | `sort` | string or string[] | No | Alias for `order` (common API convention) |
-| `limit` | number | No | Max records to return. Without it, every matching row, unless the config sets `defaultLimit` or `maxLimit` (a larger `limit` is lowered to `maxLimit`) |
-| `offset` | number | No | Skip N records (pagination) |
+| `limit` | number | No | Max records to return, a whole number. Without it, every matching row, unless the config sets `defaultLimit` or `maxLimit` (a larger `limit` is lowered to `maxLimit`) |
+| `offset` | number | No | Skip N records (pagination), a whole number |
 | `select` | string or string[] | No | Fields to return: `"id,title,created"` or `["id", "title"]`. Without it, every readable field except those marked `omitByDefault`; on a table with `selectAll: false`, only the primary key (and `*` is refused) |
 | `distinct` | boolean | No | Deduplicate results |
 | `group` | string or string[] | No | Group by fields |
@@ -94,8 +94,8 @@ Optional query params: `select` (field filter), `where` (additional filter: it c
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `where` | string | **Yes** | Filter expression — which rows to update |
-| `setValues` | object | No | Field→value pairs. Number and yes/no fields take numbers, booleans, or text that is one (`"5"`, `"true"`); empty text is NULL, other text is a 400. |
-| `set` | object | No | Field→SQL expression pairs (e.g., `{ "count": "count + 1" }`) |
+| `setValues` | object | No | Field→value pairs. Number and yes/no fields take numbers, booleans, or text that is one (`"5"`, `"true"`); empty text is NULL, other text (including a checkbox's default `"on"`) is a 400. |
+| `set` | object | No | Field→SQL expression pairs (e.g., `{ "count": "count + 1" }`). On number and yes/no fields the result is cast with `CAST(… AS NUMERIC)` before the rules run: text that isn't a number becomes its leading number or 0. |
 | `returning` | string or string[] | No | Fields to return |
 | `or` | string | No | Conflict handling, same values as INSERT. `"REPLACE"` is admin-only on tables with rules. |
 
@@ -111,7 +111,7 @@ Body is **bare fields** — NOT wrapped in `setValues`. The endpoint wraps it in
 
 | Param | Where | Description |
 |-------|-------|-------------|
-| Body fields | JSON body | Field→value pairs to update |
+| Body fields | JSON body | Field→value pairs to update. Number and yes/no fields take numbers, booleans, or text that is one (`"5"`, `"true"`); empty text is NULL, other text (including a checkbox's default `"on"`) is a 400. |
 | `returning` | Query param | Fields to return (defaults to UID field) |
 | `or` | Query param | `"INSERT"`: insert the record with this ID if it doesn't exist, replace it if it does (`INSERT OR REPLACE`). Admin-only on tables with rules unless `deleteRule` is `'true'` (no trigger on that event, never on auth tables) (403 otherwise). |
 

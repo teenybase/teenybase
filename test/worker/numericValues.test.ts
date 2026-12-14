@@ -64,11 +64,28 @@ test('a form value goes through the same check', async () => {
     expect([r.status, await r.json()]).toEqual([200, []])
 })
 
-test('expressions are cast like the column stores them', async () => {
+test('expressions are cast to a number: text that is not one becomes its leading number or 0', async () => {
     for (const set of [{amt: "concat('-', '7')"}, {amt: "'-5'"}, {n: "'1'"}, {flag: "'true'"}])
         expect([set, await post('new.amt >= 0 & new.n != 1 & new.flag != true', 'update', {where: 'id == 2', set, returning: 'id'})]).toEqual([set, 'denied'])
     expect(await post('true', 'update', {where: 'id == 2', set: {n: 'n + 1', amt: "'2.5'"}, returning: 'id'})).toEqual('allowed')
     expect(await stored('amt')).toEqual({v: 2.5, t: 'real'})
     const rnd = Math.random().toString(36).slice(2)
     expect(await post('new.amt >= 0', 'insert', {expr: {name: "'a'", email: `'${rnd}@x.com'`, uid: `'${rnd}'`, pass_hash: "'x'", amt: "concat('-','7')"}, returning: 'id'})).toEqual('denied')
+})
+
+test('non-numeric expression results are stored as SQLite casts them', async () => {
+    expect(await post('true', 'update', {where: 'id == 2', set: {amt: "concat('5','abc')", n: "concat('ab','c')"}, returning: 'id'})).toEqual('allowed')
+    expect([await stored('amt'), await stored('n')]).toEqual([{v: 5, t: 'real'}, {v: 0, t: 'integer'}])
+})
+
+test('a long value that is not a number is refused quickly', async () => {
+    const long = '1'.repeat(200_000) + 'x'
+    const t = Date.now()
+    expect(await write('false', 'amt', long)).toEqual(['400 amt must be a number', '400 amt must be a number'])
+    expect(Date.now() - t).toBeLessThan(1000)
+})
+
+test('numbers too large for a JS number are refused, not stored as NULL', async () => {
+    for (const v of ['1e400', '-1e400', '9'.repeat(400)])
+        expect(await write('true', 'amt', v)).toEqual(['400 amt is too large: send it as a smaller number', '400 amt is too large: send it as a smaller number'])
 })

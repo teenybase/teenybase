@@ -449,6 +449,8 @@ const deletedPosts = await response.json()
 
 Fields with `type: 'file'` accept file uploads via `multipart/form-data`.
 
+Form values arrive as text. Number and yes/no fields convert text that is a number (`"5"`) or `true`/`false`/`1`/`0`; an empty field is NULL and other text is a 400. A checkbox without a `value` sends `"on"`, which is a 400: give it `value="true"`.
+
 ### Uploading a File
 
 ```javascript
