@@ -19,7 +19,7 @@ import {generateMigrations, nextUserIndex} from '../sql/schema/generateMigration
 import {jsonGuardMessages} from '../sql/schema/alterTable'
 import {jsonStringify} from '../utils/string'
 import {databaseSettingsSchema} from '../types/zod/databaseSettingsSchema'
-import {assertTablesHaveAccessPolicy} from '../types/config/tableAccessPolicy'
+import {assertNoHiddenFullTextSearchFields, assertTablesHaveAccessPolicy} from '../types/config/tableAccessPolicy'
 import {RequestInfo} from '@cloudflare/workers-types'
 import {DBMigration, MigrationHelperRaw} from '../worker/migrationHelper'
 import {$DatabaseNode} from './$DatabaseNode'
@@ -1110,6 +1110,7 @@ export async function generateMigrationsDir(c: CliContext, clean = false, write 
     // Fail before any D1 / deploy call: a table with neither rules nor `public: true` is default-deny at
     // runtime, which is almost never intended. Covers generate, deploy (and the migrate alias) and build.
     assertTablesHaveAccessPolicy(config.config)
+    assertNoHiddenFullTextSearchFields(config.config)
 
     let deployed = true // todo name to deployedMigrations
     let lastConfig: DatabaseSettings|undefined = undefined

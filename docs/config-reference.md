@@ -876,7 +876,7 @@ Built on SQLite FTS5. Enables fast text search across specified columns.
 | Property | Type | Required | Default | Description |
 |----------|------|----------|---------|-------------|
 | `enabled` | `boolean` | No | `true` | Enable/disable FTS for this table. |
-| `fields` | `string[]` | Yes | — | Columns to include in the FTS index. Must exist in the table's `fields`. |
+| `fields` | `string[]` | Yes | — | Columns to include in the FTS index. Must exist in the table's `fields`, and must not be hidden (`noSelect`, password, salt): a search over the whole table matches inside every indexed column, so `teeny deploy` refuses a hidden one. |
 | `tokenize` | `string` | No | — | FTS5 tokenizer. Options: `'unicode61'` (default), `'ascii'`, `'porter'` (stemming), `'trigram'` (substring matching). |
 | `prefix` | `string` | No | — | Prefix index sizes for faster prefix queries. E.g., `'2,3'` indexes 2 and 3 character prefixes. |
 | `contentless` | `boolean` | No | `true` | Use content table (the actual table) as backing store rather than duplicating data. Saves storage. |

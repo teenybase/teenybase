@@ -1,5 +1,5 @@
 import {describe, expect, it} from 'vitest'
-import {assertTablesHaveAccessPolicy, DatabaseSettings, tablesWithoutAccessPolicy, validateSettingsChange} from '../src'
+import {assertNoHiddenFullTextSearchFields, assertTablesHaveAccessPolicy, DatabaseSettings, hiddenFullTextSearchFields, tablesWithoutAccessPolicy, validateSettingsChange} from '../src'
 
 // Default-deny (relaunch Q1): `teeny generate` / `deploy` / `build` refuse a table that has neither a
 // rules extension nor `public: true`. The runtime half is in test/worker/defaultDeny.test.ts.
@@ -78,5 +78,20 @@ describe('public marker survives config validation', () => {
         const next = validateSettingsChange({jwtSecret: 'x', appUrl: 'http://localhost', tables: [table('t', {public: true})]} as DatabaseSettings, last)
         expect(next.config).not.toBeNull()
         expect(next.config?.tables[0].public).toBe(true)
+    })
+})
+
+describe('hidden fields in a full-text search index', () => {
+    const withFts = (fields: string[], extraFields: any[] = []) => settings({...table('posts'), fields: [...table('posts').fields, {name: 'title', type: 'text', sqlType: 'text'}, ...extraFields], fullTextSearch: {fields}} as any)
+    it('names a noSelect field or an auth password field in fullTextSearch.fields', () => {
+        const s = withFts(['title', 'secret', 'pw'], [{name: 'secret', type: 'text', sqlType: 'text', noSelect: true}, {name: 'pw', type: 'text', sqlType: 'text', usage: 'auth_password', noSelect: true}])
+        expect(hiddenFullTextSearchFields(s)).toEqual(['posts.secret', 'posts.pw'])
+        expect(() => assertNoHiddenFullTextSearchFields(s)).toThrow(/Hidden fields "posts.secret", "posts.pw" are in fullTextSearch.fields/)
+    })
+    it('accepts readable fields, tables without search and odd configs', () => {
+        expect(hiddenFullTextSearchFields(withFts(['title']))).toEqual([])
+        expect(hiddenFullTextSearchFields(settings(table('posts')))).toEqual([])
+        expect(hiddenFullTextSearchFields({tables: [null, {name: 'x'}, {name: 'y', fullTextSearch: {fields: ['missing']}}]} as any)).toEqual([])
+        expect(() => assertNoHiddenFullTextSearchFields(withFts(['title']))).not.toThrow()
     })
 })

@@ -1,3 +1,4 @@
+import {isFieldSelectable} from './isFieldSelectable'
 import {DatabaseSettings} from '../config'
 
 /**
@@ -35,5 +36,30 @@ export function assertTablesHaveAccessPolicy(settings: Pick<DatabaseSettings, 't
         `  2. Mark it public, which lets anyone, including unauthenticated requests, list, view, insert, update and delete rows:`,
         `       {name: '${example}', public: true, ...}`,
         `See "Access Control Defaults" in docs/config-reference.md.`,
+    ].join('\n'))
+}
+
+/**
+ * `table.column` names of hidden fields (`noSelect`, password and salt) listed in a table's `fullTextSearch.fields`.
+ * A search over the whole table matches inside them, so a caller could guess their values prefix by prefix.
+ */
+export function hiddenFullTextSearchFields(settings: Pick<DatabaseSettings, 'tables'>): string[] {
+    const tables = Array.isArray(settings?.tables) ? settings.tables : []
+    return tables.flatMap(t => (t?.fullTextSearch?.fields ?? [])
+        .filter(name => {
+            const field = (t.fields ?? []).find(f => f?.name === name)
+            return !!field && !isFieldSelectable(field, false)
+        })
+        .map(name => `${t.name}.${name}`))
+}
+
+/** Throws when a hidden field is in a full-text search index. Used by `teeny generate`, `teeny deploy` and `teeny build`. */
+export function assertNoHiddenFullTextSearchFields(settings: Pick<DatabaseSettings, 'tables'>): void {
+    const names = hiddenFullTextSearchFields(settings)
+    if (!names.length) return
+    throw new Error([
+        `Hidden ${names.length === 1 ? 'field' : 'fields'} ${names.map(n => `"${n}"`).join(', ')} ${names.length === 1 ? 'is' : 'are'} in fullTextSearch.fields.`,
+        `A search over the whole table also matches inside hidden fields, so anyone who may search could guess their values.`,
+        `Remove ${names.length === 1 ? 'it' : 'them'} from fullTextSearch.fields, or make the field readable (drop noSelect).`,
     ].join('\n'))
 }

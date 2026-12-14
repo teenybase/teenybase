@@ -21,7 +21,7 @@ export * from "./types/dataTypes";
 export * from './utils/string'
 export {databaseSettingsSchema} from './types/zod/databaseSettingsSchema';
 export {validateSettingsChange} from './types/config/validateSettingsChange'
-export {tablesWithoutAccessPolicy, assertTablesHaveAccessPolicy} from './types/config/tableAccessPolicy'
+export {tablesWithoutAccessPolicy, assertTablesHaveAccessPolicy, hiddenFullTextSearchFields, assertNoHiddenFullTextSearchFields} from './types/config/tableAccessPolicy'
 export {tableDataSchema} from './types/zod/tableDataSchema'
 export {validateTableChange} from './types/config/validateTableChange'
 export {isTableFieldUnique} from './types/config/isTableFieldUnique'
