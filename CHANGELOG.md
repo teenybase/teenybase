@@ -4,6 +4,14 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ## Unreleased
 
+### Breaking
+
+- Text written to a number or yes/no column must be a number: `"5"`, `" -2.5 "` and `"1e3"` are converted before the rules run, `"true"`/`"false"`/`"1"`/`"0"` for yes/no columns, and empty text is stored as NULL (a blank form field). Other text, such as `"abc"` or `"yes"`, gets `400 <field> must be a number` (or `must be true or false`); it used to be stored as text in the number column. Whole numbers past 2^53 sent as text to an integer column are refused too, since they can't be kept exactly.
+
+### Security
+
+- A number sent as text got past `createRule`/`updateRule` checks on `new.*`: `{"amt": "-5"}` passed `new.amt >= 0` (text compares above every number) and SQLite then stored -5. The same worked with `"01"` or `"1.0"` against `new.n != 1`, and through `set`/`expr` expressions. Values for number and yes/no columns are now converted before the rules, and expressions are cast like the column stores them (`CAST(… AS NUMERIC)`). Every version up to 0.1.4 is affected.
+
 ### Fixed
 
 - `teeny secrets --set NAME` edited `.prod.vars` line by line, so a quoted value over several lines kept its other lines, and with a name declared twice the first was changed while dotenv reads the last; a later upload then sent the old value. Declarations are now found as dotenv reads them, replaced by one, and the file is checked to read back the same apart from that name (otherwise `--set` stops before uploading).

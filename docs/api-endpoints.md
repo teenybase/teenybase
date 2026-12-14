@@ -94,7 +94,7 @@ Optional query params: `select` (field filter), `where` (additional filter: it c
 | Field | Type | Required | Description |
 |-------|------|----------|-------------|
 | `where` | string | **Yes** | Filter expression — which rows to update |
-| `setValues` | object | No | Field→value pairs |
+| `setValues` | object | No | Field→value pairs. Number and yes/no fields take numbers, booleans, or text that is one (`"5"`, `"true"`); empty text is NULL, other text is a 400. |
 | `set` | object | No | Field→SQL expression pairs (e.g., `{ "count": "count + 1" }`) |
 | `returning` | string or string[] | No | Fields to return |
 | `or` | string | No | Conflict handling, same values as INSERT. `"REPLACE"` is admin-only on tables with rules. |

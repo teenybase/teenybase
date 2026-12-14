@@ -60,6 +60,7 @@ deleteRule: "auth.role == 'admin'",
 
 ## Traps
 
+- **Number checks on `new.*` hold for text too:** a value sent as `"-5"` is converted to -5 before `new.amt >= 0` runs, and text that isn't a number is refused, so these rules can't be passed by sending a string.
 - **updateRule needs an "unchanged" check** for columns that must not change: `& new.author_id == author_id`. A column the update doesn't send reads as its stored value, so other edits still pass. Use `==`: `new.col = col` never matches when the column is NULL.
 - **In createRule there is no stored row:** `author_id` and `new.author_id` both mean the inserted value, and a column the request omits reads as its `default` (or NULL). `createRule: "status == 'draft'"` passes when `status` is omitted and defaults to `'draft'`.
 - **`!col` on a NULL column is NULL, so the row is filtered out.** Write `deleted_at == null`, not `!deleted_at`.

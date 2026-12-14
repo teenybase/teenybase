@@ -29,6 +29,7 @@ import {TableFieldData} from '../types/field'
 import {TableData} from '../types/table'
 import {columnify, ident, JsepContext, uncolumnify} from '../sql/parse/jsep'
 import {
+    SQLLiteral,
     SQLQuery,
     TableDeleteParams,
     TableEditParams,
@@ -445,8 +446,61 @@ export class $Table<T extends $Env = any>{
 
     // hooks
 
+    /**
+     * The column kind whose written values must be numbers: 'bool' (field type bool or SQL type boolean) or 'number'
+     * (field type number or integer, or a numeric SQL type, so integer relations and selects too). Undefined otherwise.
+     */
+    private numericKind(field?: TableFieldData): 'bool' | 'number' | undefined {
+        if(!field) return undefined
+        const sqlType = String(field.sqlType ?? '').toLowerCase()
+        if(field.type === 'bool' || sqlType === 'boolean') return 'bool'
+        if(field.type === 'number' || field.type === 'integer' || /int|real|floa|doub|num|dec/.test(sqlType)) return 'number'
+        return undefined
+    }
+
+    /**
+     * Written values for number and yes/no columns, in place, before any rule sees them. Text is compared as text, so
+     * `{"amt": "-5"}` passed `new.amt >= 0` and SQLite then stored -5. Text that SQLite would store as a number becomes
+     * that number, true/false/1/0 text a boolean, empty text NULL (a blank form field); other text is refused. An
+     * expression is cast like the column stores it, so rules compare its result as a number.
+     */
+    private numericValues(values: Record<string, SQLQuery | SQLLiteral>) {
+        for (const key of Object.keys(values)) {
+            const field = this.fields[key], kind = this.numericKind(field)
+            if(!kind) continue
+            const value = values[key]
+            if((value as SQLLiteral).l === undefined) {
+                const q = value as SQLQuery
+                if(typeof q.q === 'string') values[key] = {...q, q: `CAST((${q.q}) AS NUMERIC)`}
+                continue
+            }
+            const v = value as SQLLiteral
+            if(typeof v.l !== 'string') continue // numbers, booleans and null are already what SQLite stores
+            // the words literalToQuery reads as constants keep that meaning ('null' in a `set` expression is NULL)
+            const constant = ({null: null, NULL: null, true: true, TRUE: true, false: false, FALSE: false} as Record<string, boolean | null>)[v.l]
+            if(constant !== undefined) { values[key] = {...v, l: constant === null || kind === 'bool' ? constant : Number(constant)}; continue }
+            const text = v.l.trim()
+            if(text === '') { values[key] = {...v, l: null}; continue }
+            if(kind === 'bool') {
+                const t = text.toLowerCase()
+                if(t === 'true' || t === '1') values[key] = {...v, l: true}
+                else if(t === 'false' || t === '0') values[key] = {...v, l: false}
+                else throw new ProcessError(`${key} must be true or false`, 400)
+                continue
+            }
+            // the literals SQLite turns into numbers for a numeric column: optional sign, digits with a dot, exponent
+            if(!/^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/.test(text)) throw new ProcessError(`${key} must be a number`, 400)
+            const n = Number(text)
+            // SQLite keeps a whole number exactly in an integer column; a JS number can't past 2^53
+            if(Number.isInteger(n) && !Number.isSafeInteger(n) && !/real|floa|doub/.test(String(field.sqlType ?? '').toLowerCase()))
+                throw new ProcessError(`${key} is too large to store exactly: send it as a smaller number`, 400)
+            values[key] = {...v, l: n}
+        }
+    }
+
     protected async onInsertParse(query: InsertQuery) {
         let v = Array.isArray(query.values) ? query.values : [query.values]
+        for (const row of v) if(row) this.numericValues(row)
         $Table.checkSameKeys(v)
         if(v.length && v[0]) {
             const setKeys = Object.keys(v[0]) // every row has the same keys (checkSameKeys)
@@ -515,6 +569,7 @@ export class $Table<T extends $Env = any>{
     }
 
     protected async onUpdateParse(query: UpdateQuery) {
+        this.numericValues(query.set) // in place: the rules read `new.*` from this object
         let setKeys = Object.keys(query.set)
         for (const key of setKeys) {
             const field = this.fields[key]

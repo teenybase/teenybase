@@ -552,7 +552,7 @@ String literals can hold text in any script, including combining marks, CJK punc
 | `auth.meta` | User metadata from JWT `meta` claim. |
 | `auth.jwt` | Raw JWT payload (all claims). |
 | Column names | Any column from the current table (e.g., `owner_id`, `published`). In createRule there is no stored row yet, so a column name means the row being inserted, the same as `new.<col>`. |
-| `new.*` | New values being inserted/updated (e.g., `new.status`, `new.author_id`). Available in createRule and updateRule only. A column the request leaves out is the value the row will get in createRule (its `default`, or NULL), and the stored value in updateRule (it is not changing). |
+| `new.*` | New values being inserted/updated (e.g., `new.status`, `new.author_id`). Available in createRule and updateRule only. A column the request leaves out is the value the row will get in createRule (its `default`, or NULL), and the stored value in updateRule (it is not changing). Values for number and yes/no columns are numbers here: text like `"5"` is converted before the rule runs, other text is refused with 400, and an expression is cast to a number. |
 
 **Operators:**
 
