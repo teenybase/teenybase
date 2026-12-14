@@ -16,6 +16,10 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Fixed
 
+- Reset and verification emails: the token is saved before the email is sent, so its link works once it arrives. Before, a failed save after a sent email left a link that didn't work and freed the interval, so a retry sent again inside it.
+- `refresh-token` with a malformed token (not a JWT) answers `401 Invalid token` instead of 500.
+- A fractional `limit` (`limit=1.5`) is a 400 from validation instead of SQLite's "datatype mismatch".
+- Missing from the 0.1.4 notes: `InternalKV.setup()` returns an array of entries (it returned one entry or null), and `InternalKV.previewIndexEntry` is new; the no-ExecutionContext fix also covers `login-with-code`; and the reset and verification interval keys were renamed, so an interval running during the upgrade to 0.1.4 was forgotten (one extra email possible in the first two minutes).
 - JSON paths in `select` (since 0.1.3): a path without an alias returned a key like `([t].[data]) ->> ('$.x')` instead of a 400 asking for an alias, as up to 0.1.2; and a path containing `*` (`metadata ->> 'a*b' => z`) was refused as a wildcard.
 - `teeny secrets --set NAME` edited `.prod.vars` line by line, so a quoted value over several lines kept its other lines, and with a name declared twice the first was changed while dotenv reads the last; a later upload then sent the old value. Declarations are now found as dotenv reads them, replaced by one, and the file is checked to read back the same apart from that name (otherwise `--set` stops before uploading).
 

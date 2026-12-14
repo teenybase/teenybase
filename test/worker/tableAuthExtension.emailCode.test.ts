@@ -691,3 +691,24 @@ test.each(['request-password-reset', 'request-login-code'])('%s answers before t
         spy.mockRestore()
     }
 })
+
+test('the reset link works when the email goes out: the token is saved before sending', async () => {
+    const settings = codeSettings()
+    await signUpWithPassword('order@example.com', 'orderuser', settings)
+    const spy = vi.mocked(EmailSendClient.prototype.sendEmail)
+    const original = spy.getMockImplementation()!
+    let tokensAtSend = -1
+    spy.mockImplementationOnce(async function (this: any, prop: any) {
+        tokensAtSend = (await env.PRIMARY_DB.prepare(`SELECT count(*) AS n FROM "_ddb_internal_kv" WHERE key LIKE '@token_%' AND value LIKE '%reset_password%' AND value LIKE '%order@example.com%'`).first<any>()).n
+        return original.call(this, prop)
+    })
+    expect((await call('table/users/auth/request-password-reset', {email: 'order@example.com'}, {settings})).status).toEqual(200)
+    expect(tokensAtSend).toEqual(1)
+})
+
+test('refresh-token with a malformed token answers 401, not 500', async () => {
+    for (const bad of ['null', 'abc', 'a.b.c', 'eyJ.eyJ.x']) {
+        const res = await call('table/users/auth/refresh-token', {refresh_token: 'x'}, {headers: {Authorization: 'Bearer ' + bad}})
+        expect([bad, res.status]).toEqual([bad, 401])
+    }
+})

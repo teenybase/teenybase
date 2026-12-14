@@ -97,3 +97,9 @@ test('FormData: an integer relation value "1" is stored and compared as a number
     expect(res.status).toEqual(200)
     expect(await res.json()).toEqual([{id: expect.any(Number), user_id: 1}])
 })
+
+test('a fractional limit is a clear 400', async () => {
+    const r = await get(base, 'select?select=id&limit=1.5')
+    expect(r.status).toEqual(400)
+    expect(JSON.stringify(r.json)).not.toMatch(/datatype mismatch/)
+})

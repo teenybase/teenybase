@@ -1108,7 +1108,9 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
         const tok = this.c.req.header('Authorization')?.replace(/^Bearer /, '')
         if (!tok) throw new HTTPException(400, {message: 'Authorization header required'})
         // todo not really required but can we verify the signature without verifying exp
-        const payloadUntrusted = decode(tok).payload as JWTPayload2
+        let payloadUntrusted: JWTPayload2
+        try { payloadUntrusted = decode(tok).payload as JWTPayload2 } catch { throw new HTTPException(401, {message: 'Invalid token'}) }
+        if(!payloadUntrusted || typeof payloadUntrusted !== 'object') throw new HTTPException(401, {message: 'Invalid token'})
         if(payloadUntrusted.iss !== this.table.$db.jwt.issuer || !payloadUntrusted.sub || !payloadUntrusted.sid) throw new HTTPException(401, {message: 'Invalid token'})
         const {sub, sid} = payloadUntrusted
 
@@ -1600,6 +1602,11 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
             //     cid: this.table.name,
             // }, await this.jwtSecret(), this.data.emailVerifyTokenDuration || 1 * 60 * 60)
             const token = generateUid()
+            // the token is saved before the email goes out, so the link works once it arrives (a failed save sends nothing)
+            const verificationTokenKey = this._kvTokenKey(token)
+            const emailVerifyTokenDuration = this.data.emailVerifyTokenDuration || 1 * 60 * 60 // 1 hour
+
+            await this.table.$db.kv.set(verificationTokenKey, JSON.stringify({id: user.id, sub: user.email, typ: 'verify_email', cid: this.table.name,}), emailVerifyTokenDuration)
 
             const email = this._requireEmail()
 
@@ -1621,11 +1628,6 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
                     ...this._getEmailVars(),
                 }
             }, {html: template.layoutHtml, text: template.layoutText})
-
-            const verificationTokenKey = this._kvTokenKey(token)
-            const emailVerifyTokenDuration = this.data.emailVerifyTokenDuration || 1 * 60 * 60 // 1 hour
-
-            await this.table.$db.kv.set(verificationTokenKey, JSON.stringify({id: user.id, sub: user.email, typ: 'verify_email', cid: this.table.name,}), emailVerifyTokenDuration)
         } catch (e) {
             // nothing was sent: free the interval so a retry can send
             await release?.().catch(err => console.error('failed to release an email interval', err))
@@ -1665,6 +1667,11 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
             //     cid: this.table.name,
             // }, await this.jwtSecret(), this.data.passwordResetTokenDuration || 60 * 60)
             const token = generateUid()
+            // the token is saved before the email goes out, so the link works once it arrives (a failed save sends nothing)
+            const resetTokenKey = this._kvTokenKey(token)
+            const passwordResetTokenDuration = this.data.passwordResetTokenDuration || 60 * 60 // 1 hour
+
+            await this.table.$db.kv.set(resetTokenKey, JSON.stringify({id: user.id, sub: user.email, typ: 'reset_password', cid: this.table.name}), passwordResetTokenDuration)
 
             const email = this._requireEmail()
 
@@ -1684,11 +1691,6 @@ export class TableAuthExtension extends TableExtension<TableAuthExtensionData> {
                     ...this._getEmailVars(),
                 }
             }, {html: template.layoutHtml, text: template.layoutText})
-
-            const resetTokenKey = this._kvTokenKey(token)
-            const passwordResetTokenDuration = this.data.passwordResetTokenDuration || 60 * 60 // 1 hour
-
-            await this.table.$db.kv.set(resetTokenKey, JSON.stringify({id: user.id, sub: user.email, typ: 'reset_password', cid: this.table.name}), passwordResetTokenDuration)
         } catch (e) {
             // nothing was sent: free the interval so a retry can send
             await release?.().catch(err => console.error('failed to release an email interval', err))
