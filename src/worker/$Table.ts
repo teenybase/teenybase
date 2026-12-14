@@ -914,7 +914,8 @@ export class $Table<T extends $Env = any>{
             }
             if(typeof col === 'string' || typeof col.q === 'string') {
                 const strCol = typeof col === 'string' ? col : col.q
-                if (strCol.includes('*') && strCol !== 'COUNT(*)') throw new ProcessError('Invalid column ' + strCol)
+                // a `*` inside a quoted JSON path is part of the path, not a wildcard
+                if (strCol.replace(/'(?:[^']|'')*'/g, "''").includes('*') && strCol !== 'COUNT(*)') throw new ProcessError('Invalid column ' + strCol)
                 const alias = typeof col !== 'string' ? col.as ?? strCol : strCol
                 addAlias(alias)
                 // const column = col.split(' AS')[0]

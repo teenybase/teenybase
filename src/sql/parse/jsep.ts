@@ -818,6 +818,14 @@ export function treeToSql(tree: jsep.Expression, context: JsepContext): SQLQuery
     throw new Error('Not Supported type - ' + tree.type)
 }
 
+/** Whether the expression reads JSON with a quoted path (`col ->> '$.x'`). */
+function hasJsonPathLiteral(tree: jsep.Expression): boolean {
+    const node = tree as any
+    if(!node || typeof node !== 'object') return false
+    if(node.type === 'BinaryExpression' && (node.operator === '->' || node.operator === '->>') && node.right?.type === 'Literal' && typeof node.right.value === 'string') return true
+    return [node.left, node.right, node.argument, ...(node.arguments ?? [])].some(hasJsonPathLiteral)
+}
+
 export function parseColumnList(q: string|string[]|jsep.Compound, context: JsepContext, allowExpr: boolean, allowAs?: false, allowExpand?: false): string[];
 export function parseColumnList(q: string|string[]|jsep.Compound, context: JsepContext, allowExpr: boolean, allowAs: true, allowExpand?: false): (string|SelectQuerySelect1)[];
 export function parseColumnList(q: string|string[]|jsep.Compound, context: JsepContext, allowExpr: boolean, allowAs: boolean, allowExpand: true): SelectQuerySelect[];
@@ -921,7 +929,9 @@ export function parseColumnList(q: string|string[]|jsep.Compound, context: JsepC
             if(!sql1.q){
                 throw new Error('Not supported - invalid column')
             }
-            if(!asName && (sql1.p && Object.keys(sql1.p).length)) {
+            // A JSON path is written into the SQL as text (for expression indexes), not bound, so check for it here:
+            // without an alias its key would be the SQL itself, e.g. `([t].[data]) ->> ('$.x')` (as up to 0.1.2)
+            if(!asName && ((sql1.p && Object.keys(sql1.p).length) || hasJsonPathLiteral(item))) {
                 throw new Error('Not supported - Expressions must have an alias(AS or =>)')
             }
             if(!sql1.q || (sql1.dependencies && sql1.dependencies.length)) {

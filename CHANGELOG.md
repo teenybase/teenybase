@@ -16,6 +16,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Fixed
 
+- JSON paths in `select` (since 0.1.3): a path without an alias returned a key like `([t].[data]) ->> ('$.x')` instead of a 400 asking for an alias, as up to 0.1.2; and a path containing `*` (`metadata ->> 'a*b' => z`) was refused as a wildcard.
 - `teeny secrets --set NAME` edited `.prod.vars` line by line, so a quoted value over several lines kept its other lines, and with a name declared twice the first was changed while dotenv reads the last; a later upload then sent the old value. Declarations are now found as dotenv reads them, replaced by one, and the file is checked to read back the same apart from that name (otherwise `--set` stops before uploading).
 
 ## 0.1.4 - 2026-12-12
