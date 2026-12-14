@@ -63,7 +63,7 @@ export default {
 | `jwtSecret` | `string` | Yes | — | Global JWT signing secret. Combined with table-level `jwtSecret` (concatenated) for table auth tokens. Prefix with `$` to resolve from env vars (e.g., `'$JWT_SECRET'`). |
 | `tables` | `TableData[]` | Yes | — | Array of table definitions. Each becomes a SQLite table with REST endpoints. |
 | `defaultLimit` | `number` | No | — | `limit` for `select`, `list` and action select steps when a request sends none (or a negative one). Unset: every matching row. A table's `defaultLimit` overrides it. Admin and service-token requests aren't limited. |
-| `maxLimit` | `number` | No | — | Largest `limit` a request may use; larger ones are lowered to it, and a request with no limit (and no `defaultLimit`) gets it. Unset: no cap. A table's `maxLimit` overrides it. Set it for public tables: without it one request can read the whole table. |
+| `maxLimit` | `number` | No | — | Largest `limit` a request may use; larger ones are lowered to it, and a request with no limit (and no `defaultLimit`) gets it. Unset: no cap. A table's `maxLimit` overrides it. Set it for public tables: without it one request can read the whole table. It caps the rows a request lists, not the related rows an expansion such as `select=id,comments(id)` returns for each of them. |
 | `appName` | `string` | No | `'Teeny App'` | Application name, used in email templates as the `APP_NAME` variable. |
 | `jwtIssuer` | `string` | No | `'$db'` | JWT `iss` claim value for tokens created by this instance. |
 | `jwtAlgorithm` | `string` | No | `'HS256'` | JWT signing algorithm. |
