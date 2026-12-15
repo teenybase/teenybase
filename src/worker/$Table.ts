@@ -504,7 +504,8 @@ export class $Table<T extends $Env = any>{
             if(!Number.isFinite(n)) throw new ProcessError(`${key} is too large: send it as a smaller number`, 400)
             // SQLite keeps plain digits up to 2^63 as an exact integer (outside REAL columns); a JS number can't past 2^53.
             // With a dot or an exponent, or past 2^63, SQLite stores a decimal number too, so nothing is lost.
-            if(/^[+-]?\d+$/.test(text) && !Number.isSafeInteger(n) && Math.abs(n) < 2 ** 63 && !/real|floa|doub/.test(String(field.sqlType ?? '').toLowerCase()))
+            // The range is checked on the text: near 2^63 the JS number has already rounded up to it.
+            if(/^[+-]?\d+$/.test(text) && !Number.isSafeInteger(n) && BigInt(text) >= -(2n ** 63n) && BigInt(text) < 2n ** 63n && !/real|floa|doub/.test(String(field.sqlType ?? '').toLowerCase()))
                 throw new ProcessError(`${key} is too large to store exactly: send it as a smaller number`, 400)
             values[key] = {...v, l: n}
         }

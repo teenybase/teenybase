@@ -96,5 +96,8 @@ test('large numbers that SQLite stores as decimals anyway are kept, as in 0.1.4'
         expect([col, v, await post('true', 'update', {where: 'id == 2', setValues: {[col]: v}, returning: 'id'})]).toEqual([col, v, 'allowed'])
         expect([col, v, (await stored(col)).v]).toEqual([col, v, expected])
     }
-    expect(await write('true', 'dec', '9007199254740993')).toEqual(['400 dec is too large to store exactly: send it as a smaller number', '400 dec is too large to store exactly: send it as a smaller number'])
+    for (const [col, v] of [['dec', '9007199254740993'], ['n', '9223372036854775807'], ['n', '+9223372036854775807'], ['n', '-9223372036854775808'], ['dec', '9223372036854775296']])
+        expect([col, v, await write('true', col, v)]).toEqual([col, v, [`400 ${col} is too large to store exactly: send it as a smaller number`, `400 ${col} is too large to store exactly: send it as a smaller number`]])
+    expect(await post('true', 'update', {where: 'id == 2', setValues: {n: '9223372036854775808'}, returning: 'id'})).toEqual('allowed')
+    expect((await stored('n')).t).toEqual('real')
 })
