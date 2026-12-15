@@ -502,8 +502,9 @@ export class $Table<T extends $Env = any>{
             const n = Number(text)
             // past ~1.8e308 a JS number is Infinity, which D1 would store as NULL
             if(!Number.isFinite(n)) throw new ProcessError(`${key} is too large: send it as a smaller number`, 400)
-            // SQLite keeps a whole number exactly in an integer column; a JS number can't past 2^53
-            if(Number.isInteger(n) && !Number.isSafeInteger(n) && !/real|floa|doub/.test(String(field.sqlType ?? '').toLowerCase()))
+            // SQLite keeps plain digits up to 2^63 as an exact integer (outside REAL columns); a JS number can't past 2^53.
+            // With a dot or an exponent, or past 2^63, SQLite stores a decimal number too, so nothing is lost.
+            if(/^[+-]?\d+$/.test(text) && !Number.isSafeInteger(n) && Math.abs(n) < 2 ** 63 && !/real|floa|doub/.test(String(field.sqlType ?? '').toLowerCase()))
                 throw new ProcessError(`${key} is too large to store exactly: send it as a smaller number`, 400)
             values[key] = {...v, l: n}
         }

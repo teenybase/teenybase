@@ -95,7 +95,7 @@ Optional query params: `select` (field filter), `where` (additional filter: it c
 |-------|------|----------|-------------|
 | `where` | string | **Yes** | Filter expression — which rows to update |
 | `setValues` | object | No | Field→value pairs. Number and yes/no fields take numbers, booleans, or text that is one (`"5"`, `"true"`); empty text is NULL, other text (including a checkbox's default `"on"`) is a 400. |
-| `set` | object | No | Field→SQL expression pairs (e.g., `{ "count": "count + 1" }`). On number and yes/no fields the result is cast with `CAST(… AS NUMERIC)` before the rules run: text that isn't a number becomes its leading number or 0. |
+| `set` | object | No | Field→SQL expression pairs (e.g., `{ "count": "count + 1" }`). On number and yes/no fields the result is cast with `CAST(… AS NUMERIC)` before the rules run: text from an expression that isn't a number becomes its leading number or 0. A plain quoted value (`"'5'"`) is checked like a `setValues` value. |
 | `returning` | string or string[] | No | Fields to return |
 | `or` | string | No | Conflict handling, same values as INSERT. `"REPLACE"` is admin-only on tables with rules. |
 

@@ -4,14 +4,14 @@ import {setup} from '../data/test1/setup'
 
 // Text written to a number or yes/no column used to reach the rules as text, so `{"amt": "-5"}` passed `new.amt >= 0`
 // (text compares above any number) and SQLite then stored -5. Now text SQLite would store as a number is converted
-// before the rules, other text is refused, and expressions are cast like the column stores them.
+// before the rules, other text is refused, and expressions are cast with CAST(… AS NUMERIC).
 
 let base: any
 beforeAll(async () => {
     base = structuredClone(await setup())
-    for (const c of ['n INTEGER', 'amt REAL', 'flag BOOLEAN', 'note TEXT']) await env.PRIMARY_DB.prepare(`ALTER TABLE users ADD COLUMN ${c}`).run()
+    for (const c of ['n INTEGER', 'amt REAL', 'flag BOOLEAN', 'note TEXT', 'dec NUMERIC']) await env.PRIMARY_DB.prepare(`ALTER TABLE users ADD COLUMN ${c}`).run()
     base.tables.find((t: any) => t.name === 'users').fields.push({name: 'n', type: 'integer', sqlType: 'integer'}, {name: 'amt', type: 'number', sqlType: 'real'},
-        {name: 'flag', type: 'bool', sqlType: 'boolean'}, {name: 'note', type: 'text', sqlType: 'text'})
+        {name: 'flag', type: 'bool', sqlType: 'boolean'}, {name: 'note', type: 'text', sqlType: 'text'}, {name: 'dec', type: 'number', sqlType: 'numeric'})
 })
 const settings = (rule: string) => {
     const c = structuredClone(base), u = c.tables.find((t: any) => t.name === 'users')
@@ -89,4 +89,12 @@ test('a long value that is not a number is refused quickly', async () => {
 test('numbers too large for a JS number are refused, not stored as NULL', async () => {
     for (const v of ['1e400', '-1e400', '9'.repeat(400)])
         expect(await write('true', 'amt', v)).toEqual(['400 amt is too large: send it as a smaller number', '400 amt is too large: send it as a smaller number'])
+})
+
+test('large numbers that SQLite stores as decimals anyway are kept, as in 0.1.4', async () => {
+    for (const [col, v, expected] of [['dec', '6.02e23', 6.02e23], ['dec', '1e20', 1e20], ['n', '1e20', 1e20], ['n', '99999999999999999999', 1e20], ['amt', '9007199254740993', 9007199254740992]] as const) {
+        expect([col, v, await post('true', 'update', {where: 'id == 2', setValues: {[col]: v}, returning: 'id'})]).toEqual([col, v, 'allowed'])
+        expect([col, v, (await stored(col)).v]).toEqual([col, v, expected])
+    }
+    expect(await write('true', 'dec', '9007199254740993')).toEqual(['400 dec is too large to store exactly: send it as a smaller number', '400 dec is too large to store exactly: send it as a smaller number'])
 })
