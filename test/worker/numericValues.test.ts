@@ -52,6 +52,7 @@ test.each([
     ['amt', 'abc', 'amt must be a number'], ['amt', '-0x5', 'amt must be a number'], ['n', '1,000', 'n must be a number'],
     ['flag', 'yes', 'flag must be true or false'], ['flag', '2', 'flag must be true or false'],
     ['n', '9007199254740993', 'n is too large to store exactly: send it as a smaller number'],
+    ...['__proto__', 'constructor', 'toString', 'valueOf', 'hasOwnProperty'].flatMap(w => [['amt', w, 'amt must be a number'], ['flag', w, 'flag must be true or false']]),
 ])('%s %j is refused', async (col, value, message) => {
     expect(await write('true', col, value)).toEqual([`400 ${message}`, `400 ${message}`])
 })

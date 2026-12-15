@@ -303,6 +303,8 @@ params: {
 
 Parameters are validated using Zod schemas built from your definition. Strict mode is enabled — extra parameters not defined in `params` are rejected.
 
+A `'string'` param written to a number or yes/no column must be text that is a number (or `true`/`false`/`1`/`0` for yes/no): other text is a 400 such as `amount must be a number`, and empty text is NULL. Declare such params as `'number'`, `'integer'` or `'boolean'`.
+
 **Error response (400):**
 
 ```json

@@ -50,6 +50,9 @@ import {sqlValSchemaFile2, sqlValSchemaFile3, sqlValSchemaRecord} from '../types
 import {tableFieldTypeToZod} from '../types/zod/dataTypesSchemas'
 import {isFieldSelectable} from '../types/config/isFieldSelectable'
 
+/** The words literalToQuery reads as constants; a value that is exactly one of them keeps that meaning. */
+const CONSTANT_WORDS: Record<string, boolean | null> = {null: null, NULL: null, true: true, TRUE: true, false: false, FALSE: false}
+
 export class $Table<T extends $Env = any>{
     extensions: TableExtension[] = []
     /** When true, the rules extension is skipped and noInsert/noUpdate field restrictions are bypassed. Used by actions with applyTableRules: false. */
@@ -465,7 +468,8 @@ export class $Table<T extends $Env = any>{
      * Written values for number and yes/no columns, in place, before any rule sees them. Text is compared as text, so
      * `{"amt": "-5"}` passed `new.amt >= 0` and SQLite then stored -5. Text that SQLite would store as a number becomes
      * that number, true/false/1/0 text a boolean, empty text NULL (a blank form field); other text is refused. An
-     * expression is cast like the column stores it, so rules compare its result as a number.
+     * expression is wrapped in CAST(… AS NUMERIC), so rules compare its result as a number (text that isn't one becomes
+     * its leading number or 0).
      */
     private numericValues(values: Record<string, SQLQuery | SQLLiteral>) {
         for (const key of Object.keys(values)) {
@@ -480,7 +484,8 @@ export class $Table<T extends $Env = any>{
             const v = value as SQLLiteral
             if(typeof v.l !== 'string') continue // numbers, booleans and null are already what SQLite stores
             // the words literalToQuery reads as constants keep that meaning ('null' in a `set` expression is NULL)
-            const constant = ({null: null, NULL: null, true: true, TRUE: true, false: false, FALSE: false} as Record<string, boolean | null>)[v.l]
+            // own keys only: a plain-object lookup would also find '__proto__', 'constructor', 'toString'...
+            const constant = Object.hasOwn(CONSTANT_WORDS, v.l) ? CONSTANT_WORDS[v.l] : undefined
             if(constant !== undefined) { values[key] = {...v, l: constant === null || kind === 'bool' ? constant : Number(constant)}; continue }
             const text = v.l.trim()
             if(text === '') { values[key] = {...v, l: null}; continue }

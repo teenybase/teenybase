@@ -29,19 +29,21 @@ const blanks = ['', ' ', '  ', ',', ', ,', '\t', '\n', ';', '()', '""', "''", '`
 
 const leaks = (r: {text: string}) => r.text.includes('TOP-SECRET')
 
+// These two send many requests, and this file runs after the others in one worker, where every request is slower than
+// the last (teenyapp issue worker-test-harness-slows-per-request): 5 s is too tight there (they took ~7 s each in the full run, 2026-12-15).
 test('GET: no blank or odd select returns a hidden column', async () => {
     for (const s of blanks) expect([s, leaks(await req('select?limit=2&select=' + encodeURIComponent(s)))]).toEqual([s, false])
     for (const s of ['%20', ',', '%20&select=%20', ',&select=*']) for (const path of ['select?limit=2', 'list?limit=2', 'view/1?x=1']) {
         expect([path, s, leaks(await req(`${path}&select=${s}`))]).toEqual([path, s, false])
     }
-})
+}, 60_000)
 
 test('POST: no blank select or returning returns a hidden column', async () => {
     for (const select of ['', ' ', ',', null, [], [''], [' '], [' ', ','], ['*', ' ']]) {
         for (const path of ['select', 'list']) expect([path, select, leaks(await post(path, {select, limit: 2}))]).toEqual([path, select, false])
         expect([select, leaks(await post('update', {where: 'id == 1', setValues: {name: 'x'}, returning: select}))]).toEqual([select, false])
     }
-})
+}, 60_000)
 
 test('a blank select returns what no select returns', async () => {
     const plain = await req('select?limit=2')

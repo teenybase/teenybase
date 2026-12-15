@@ -11,6 +11,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 - `set`/`expr` expressions written to a number or yes/no column are cast with `CAST(… AS NUMERIC)` before the rules run. Text that isn't a number becomes its leading number or 0 (`concat('5','abc')` → 5, `datetime('now')` → 2026); it used to be stored as text.
 - Rules comparing a number column with a quoted number (`new.amt == '2.5'`) no longer match a value sent as text, since the value is now a number. Compare with unquoted numbers: `new.amt == 2.5`.
 - A checkbox's default `"on"` (or `"yes"`, `"2"`) for a yes/no column is a 400; give checkboxes `value="true"`.
+- An empty value for a number or yes/no column is NULL (it was stored as `''`), so a blank form field in a `notNull` number column now fails the insert with a 400. Leave the field out of the form data to use the column's default.
 - `limit` and `offset` must be whole numbers: `limit=1.5` was SQLite's "datatype mismatch", now `400 limit must be a whole number`; `limit=-1.5` no longer means "no limit".
 - JSON paths in `select` need an alias again (`data ->> '$.x' => x`), as up to 0.1.2. In 0.1.3 and 0.1.4 a path without one returned a key like `([t].[data]) ->> ('$.x')`; now it's a 400.
 
