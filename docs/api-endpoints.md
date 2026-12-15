@@ -65,7 +65,7 @@ All CRUD endpoints respect row-level security rules defined in your config.
 | `sort` | string or string[] | No | Alias for `order` (common API convention) |
 | `limit` | number | No | Max records to return, a whole number. Without it, every matching row, unless the config sets `defaultLimit` or `maxLimit` (a larger `limit` is lowered to `maxLimit`) |
 | `offset` | number | No | Skip N records (pagination), a whole number |
-| `select` | string or string[] | No | Fields to return: `"id,title,created"` or `["id", "title"]`. Without it, every readable field except those marked `omitByDefault`; on a table with `selectAll: false`, only the primary key (and `*` is refused) |
+| `select` | string or string[] | No | Fields to return: `"id,title,created"` or `["id", "title"]`. Without it, every readable field except those marked `omitByDefault`; on a table with `selectAll: false`, only the primary key (and `*` is refused). An expression, such as a value inside JSON, needs a name: `metadata ->> '$.status' => status` (without `=> name` it's a 400). |
 | `distinct` | boolean | No | Deduplicate results |
 | `group` | string or string[] | No | Group by fields |
 
