@@ -16,6 +16,15 @@ import {
     updateStatementSchema
 } from './zod/sqlSchemas'
 
+/**
+ * A query object in an action's `sql`. A SELECT names its table with `table`, like INSERT, UPDATE and DELETE, or with
+ * `from` (the query builder's name for it); the action reads either.
+ */
+export type ActionSQLQuery = Exclude<QueryTypes[QueryType], QueryTypes['select']> | (QueryTypes['select'] & {
+    /** The table to read. Same as `from`. */
+    table?: string
+})
+
 export interface SQLQuery{
     q: string,
     p?: Record<string, z.infer<typeof sqlValSchema2>>
@@ -165,7 +174,7 @@ export interface SQLAction {
      * Cannot be combined with `steps`.
      * Table rules are not applied (sql mode bypasses $Table extension hooks).
      */
-    sql?: QueryTypes[QueryType]|((QueryTypes[QueryType])[])
+    sql?: ActionSQLQuery|ActionSQLQuery[]
     /**
      * Expression-based statements parsed at runtime via jsep.
      * Rules CAN be applied. Cannot be combined with `sql`.

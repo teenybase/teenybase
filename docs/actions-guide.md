@@ -102,6 +102,8 @@ Each query object has a `type` that determines the available properties:
 
 #### SELECT
 
+`table` names the table to read, as in the other statements; `from` works too.
+
 ```typescript
 {
     type: 'SELECT',
