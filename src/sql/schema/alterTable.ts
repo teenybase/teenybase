@@ -4,7 +4,7 @@ import {
     createFieldQuery, createFts5Query,
     createIndexQuery,
     createTriggerQuery, dropIndexQuery, dropTriggerQuery,
-    migrateTableQuery,
+    migrateTableQuery, rebuildBlockers,
     sqliteSupportedColumnAdd
 } from "./tableQueries";
 import {tableDataSchema} from '../../types/zod/tableDataSchema';
@@ -202,6 +202,9 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
     // todo add to logs for triggers
 
     if (needsTableChange) {
+        const blockers = rebuildBlockers(table, others)
+        if (blockers.length) throw new Error(`Table ${tableName} - this change rebuilds the table (SQLite can't make it in place), and rebuilding it would delete or empty the rows of ${blockers.join(', ')}: a migration can't turn foreign keys off on D1. Make the change without a rebuild (add a new column instead of changing one), or remove the ON DELETE action first.`)
+
         // for revert
         const lastTable2 = {
             ...lastTable,

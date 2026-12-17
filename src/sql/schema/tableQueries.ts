@@ -179,19 +179,46 @@ export function migrateTableQuery(table: TableData, existingFields: string) {
     // Commit the transaction started in step 2.
     // If foreign keys constraints were originally enabled, reenable them now.
 
-    const tempName = table.name + '_' + randomString(5)
-    const createTable = createTableQuery(table, undefined, tempName)
+    // Inside a transaction (D1 runs every migration as one) `PRAGMA foreign_keys=OFF` does nothing, and SQLite then
+    // changes the references in other tables when X is renamed, and checks them when X is dropped. So the rows are
+    // kept aside in a plain table, X is dropped and created again under its own name, and the rows go back in:
+    // - `defer_foreign_keys=ON`: the references to X are checked when the transaction commits; each row put back
+    //   into X answers the references to it, so they hold again by then. A change that really breaks a reference
+    //   still fails the migration at commit. (Not turned off again: OFF would drop the pending checks.)
+    // - The drop still runs ON DELETE CASCADE / SET NULL actions of tables that reference X (deferring doesn't stop
+    //   them), so alterTable refuses to rebuild a table that has those (rebuildBlockers).
+    // `foreign_keys=OFF/ON` stay for a plain SQLite outside a transaction, where they take effect.
+    const keptName = table.name + '_rows_' + randomString(5)
+    const createTable = createTableQuery(table)
     return `
         PRAGMA foreign_keys=OFF;
+        PRAGMA defer_foreign_keys=ON;
+        CREATE TABLE ${keptName} AS SELECT ${existingFields} FROM ${table.name};
+        ${createTable.sqlRevert /* drops X and its full-text table; sql2 creates and fills that again */}
         ${createTable.sql}
-        INSERT INTO ${tempName} (${existingFields})
-         SELECT ${existingFields} FROM ${table.name};
-        ${createTable.sqlRevert /* drop old table and old table_fts. it will be created in sql2 */}
-        ALTER TABLE ${tempName} RENAME TO ${table.name};
+        INSERT INTO ${table.name} (${existingFields})
+         SELECT ${existingFields} FROM ${keptName};
+        DROP TABLE ${keptName};
         ${createTable.sql2}
         PRAGMA foreign_key_check;
         PRAGMA foreign_keys=ON;
     `.split('\n').map(s => s.trim()).join('\n')
+}
+
+/**
+ * Other tables whose references to `table` would be emptied or deleted by a rebuild of it: ON DELETE CASCADE,
+ * SET NULL or SET DEFAULT. Dropping a table runs those actions even with foreign key checks deferred, and D1 can't
+ * turn foreign keys off inside a migration, so such a rebuild would silently change the other table's rows.
+ */
+export function rebuildBlockers(table: TableData, others: TableData[]) {
+    const out: string[] = []
+    for (const o of others) {
+        for (const f of o.fields) {
+            const action = f.foreignKey?.onDelete?.toUpperCase()
+            if (f.foreignKey?.table === table.name && action && action !== 'NO ACTION' && action !== 'RESTRICT') out.push(`${o.name}.${f.name} (ON DELETE ${action})`)
+        }
+    }
+    return out
 }
 
 export function sqliteSupportedColumnAdd(field: TableFieldData) {

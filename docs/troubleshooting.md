@@ -34,6 +34,8 @@ Error messages and fixes for the teenybase CLI, local development, deploys to Cl
 
 **`No config file found`** — Run `teeny init` to generate `teenybase.ts`.
 
+**`… this change rebuilds the table (SQLite can't make it in place), and rebuilding it would delete or empty the rows of <table>.<field> (ON DELETE CASCADE)`** — A change SQLite can't make in place (a column's type, a constraint, a default) rebuilds the table, and dropping it runs the ON DELETE CASCADE / SET NULL action of tables that reference it; D1 can't turn foreign keys off inside a migration. Add a new column instead of changing the old one, or remove the ON DELETE action first.
+
 **`No databases found in wrangler config`** — Add a D1 binding to wrangler.jsonc:
 ```jsonc
 "d1_databases": [{ "binding": "PRIMARY_DB", "database_name": "my-db", "database_id": "TEENY_AUTO_CREATE" }]

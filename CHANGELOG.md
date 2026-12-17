@@ -7,6 +7,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 ### Fixed
 
 - A SELECT in an action's `sql` written as the docs show it, `{type: 'SELECT', table: 'posts', ...}`, didn't type-check against `DatabaseSettings` (only `from` did), though the action ran it. `table` and `from` are both accepted now (`ActionSQLQuery`).
+- A change SQLite can't make in place (a column's type, a constraint, a default) rebuilds the table. When rows of other tables referenced it, the rebuild failed on D1 with `FOREIGN KEY constraint failed`, and with `onDelete: 'CASCADE'` or `'SET NULL'` it deleted or emptied those rows without an error: D1 applies a migration as one transaction, where the `PRAGMA foreign_keys=OFF` the rebuild relied on does nothing. A table that references itself couldn't be rebuilt either. The rows are now kept aside and put back with the foreign key checks deferred (`PRAGMA defer_foreign_keys`), so references without an ON DELETE action come through unchanged; a rebuild that would run a CASCADE, SET NULL or SET DEFAULT action is refused when the migration is generated, naming the referencing column. Every version up to 0.1.5 is affected.
 
 ## 0.1.5 - 2026-12-14
 
