@@ -34,7 +34,7 @@ Error messages and fixes for the teenybase CLI, local development, deploys to Cl
 
 **`No config file found`** — Run `teeny init` to generate `teenybase.ts`.
 
-**`… this change rebuilds the table (SQLite can't make it in place), and rebuilding it would delete or empty the rows of <table>.<field> (ON DELETE CASCADE)`** — A change SQLite can't make in place (a column's type, a constraint, a default) rebuilds the table, and dropping it runs the ON DELETE CASCADE / SET NULL action of tables that reference it; D1 can't turn foreign keys off inside a migration, so teenybase refuses instead of deleting those rows. Do it in three deploys: remove `onDelete` from the named field, make the change, then add `onDelete` back. Or add a new column instead of changing the old one.
+**`… this change rebuilds the table (SQLite can't make it in place), and rebuilding it would delete or empty the rows of <table>.<field> (ON DELETE CASCADE)`** — A change SQLite can't make in place (a column's type, a constraint, a default) rebuilds the table, and dropping it runs the ON DELETE CASCADE / SET NULL / SET DEFAULT action of tables that reference it; D1 can't turn foreign keys off inside a migration, so teenybase refuses instead of deleting those rows. Do it in three deploys: remove `onDelete` from the named field, make the change, then add `onDelete` back. Or add a new column instead of changing the old one.
 
 **`no such column: <name>` while a migration renames a column and adds another whose `check` names it** (teenybase 0.1.5 and earlier) — the added column was created before the rename. From 0.1.6 such a column is created by a table rebuild after the renames. On an older version, add the `check` in a second deploy after the rename.
 

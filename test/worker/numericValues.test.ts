@@ -115,3 +115,16 @@ test('a number field stored in a BOOLEAN column takes numbers, not yes/no words'
     expect(await write('new.score >= 0', 'score', '-5')).toEqual(['denied', 'denied'])
     expect(await write('true', 'score', 'abc')).toEqual(['400 score must be a number', '400 score must be a number'])
 })
+
+test('a number field in a BOOLEAN column still takes true/false in any case, as in 0.1.5', async () => {
+    for (const [v, n] of [['True', 1], [' true ', 1], ['FALSE', 0]] as const) {
+        expect([v, await post('true', 'update', {where: 'id == 2', setValues: {score: v}, returning: 'id'})]).toEqual([v, 'allowed'])
+        expect([v, await stored('score')]).toEqual([v, {v: n, t: 'integer'}])
+    }
+})
+
+test('a function named like a built-in object property is an unknown function, not broken SQL', async () => {
+    const r = await SELF.fetch('https://localhost/api/v1/table/users/select?select=id&where=' + encodeURIComponent("__proto__(name) == 'x'"), {headers: {'$DB_TEST_DATABASE_SETTINGS': settings('true')}})
+    expect(r.status).toEqual(400)
+    expect(JSON.stringify(await r.json())).not.toMatch(/object Object/)
+})

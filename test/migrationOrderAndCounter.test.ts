@@ -32,6 +32,20 @@ describe('dropping a table and the field that referenced it in one deploy', () =
     })
 })
 
+it('dropping a table, removing the field to it, and renaming a table the same table references, in one deploy', () => {
+    const d = new DatabaseSync(':memory:')
+    const P = (name: string, lastName?: string) => ({...T(name, []), ...(lastName ? {lastName, r2Base: lastName} : {})})
+    const C = (pTable: string, withD: boolean) => T('c', [
+        {name: 'p', type: 'relation', sqlType: 'text', foreignKey: {table: pTable, column: 'id'}},
+        ...(withD ? [{name: 'dd', type: 'relation', sqlType: 'text', foreignKey: {table: 'd', column: 'id'}}] : []),
+    ])
+    const last = S([P('p'), T('d', []), C('p', true)])
+    apply(d, last)
+    d.exec(`INSERT INTO p (id) VALUES ('p1'); INSERT INTO c (id, p, dd) VALUES ('c1', 'p1', NULL)`)
+    apply(d, S([P('p2', 'p'), C('p2', false)]), last)
+    expect(rows(d, `SELECT id, p FROM c`)).toEqual([{id: 'c1', p: 'p1'}])
+})
+
 describe('a table rebuild', () => {
     const t = (v: any) => S([{name: 'c', fields: [{name: 'id', type: 'integer', sqlType: 'integer', primary: true, autoIncrement: true}, v], extensions: [{name: 'rules'}]}])
     const text = {name: 'v', type: 'text', sqlType: 'text'}, int = {name: 'v', type: 'integer', sqlType: 'integer'}

@@ -490,6 +490,8 @@ export class $Table<T extends $Env = any>{
             if(constant !== undefined) { values[key] = {...v, l: constant === null || kind === 'bool' ? constant : Number(constant)}; continue }
             const text = v.l.trim()
             if(text === '') { values[key] = {...v, l: null}; continue }
+            // a BOOLEAN column of another type took true/false in any case in 0.1.5 (it was treated as yes/no); keep that
+            if(kind === 'number' && String(field?.sqlType ?? '').toLowerCase() === 'boolean' && /^(true|false)$/i.test(text)) { values[key] = {...v, l: text.toLowerCase() === 'true' ? 1 : 0}; continue }
             if(kind === 'bool') {
                 const t = text.toLowerCase()
                 if(t === 'true' || t === '1') values[key] = {...v, l: true}

@@ -10,6 +10,9 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Breaking
 
+- A whole-table search (`posts @@ 'x'`) on a table whose search index includes a field the caller can't read is a 400 (it was a 200 that matched inside the hidden field). Search a column instead (`title @@ 'x'`). Admins are unaffected.
+- A number field stored in a BOOLEAN column (`type: 'number'` or `'integer'`, `sqlType: 'boolean'`) takes number text: `"5"`, `"1.0"` are stored (they were a 400 in 0.1.5); other text is `400 <field> must be a number`.
+- Text fields store `"constructor"`, `"toString"`, `"__proto__"` and the other names of built-in JavaScript object properties (they were a 400).
 - A schema change that rebuilds a table (a column's type, a constraint, a default) is refused when another table references it with `onDelete: 'CASCADE'`, `'SET NULL'` or `'SET DEFAULT'`: on D1 the rebuild would run that action and delete or empty those rows. `teeny generate` names the referencing column; do it in three deploys (remove `onDelete`, make the change, add it back). The check looks at the references in the database during the migration, so removing the action in the same deploy doesn't get past it; a referencing table created in the same deploy is empty and doesn't count.
 
 ### Fixed
@@ -22,7 +25,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
   - Plain digits from 2^53 (`"9007199254740992"`, exact in a double too) up to 2^63 are refused in non-REAL columns.
   - Values stored as text in number columns by earlier versions (`"abc"`, `""`) stay as they are; update them if they matter.
   - New exports: `hiddenFullTextSearchFields` and `assertNoHiddenFullTextSearchFields` (from `teenybase`), and `dotenvWithValue` (from `teenybase/node/cli-utils`).
-- A field of another type than `bool` in a BOOLEAN column (`type: 'number', sqlType: 'boolean'`) was treated as yes/no since 0.1.5: text `"5"` was a 400 while the number 5 was stored. It now takes numbers like any number field. Yes/no words (`true`/`false`) are accepted in any case, as in 0.1.5.
+- A field of another type than `bool` in a BOOLEAN column (`type: 'number', sqlType: 'boolean'`) was treated as yes/no since 0.1.5: text `"5"` was a 400 while the number 5 was stored. It now takes numbers like any number field. `true`/`false` in any case are still accepted there, as 1 and 0.
 - Text fields couldn't store the names of built-in JavaScript object properties: `{"note": "constructor"}` (or `"toString"`, `"__proto__"`) was a 400. They are stored as text now.
 - A migration that renames a column and adds another whose `check` names the new name failed with `no such column`: the column was added before the rename. Such a column is now created by the table rebuild, after the renames; other added columns are still added in place.
 - A SELECT in an action's `sql` written as the docs show it, `{type: 'SELECT', table: 'posts', ...}`, didn't type-check against `DatabaseSettings` (only `from` did), though the action ran it. `table` and `from` are both accepted now (`ActionSQLQuery`).

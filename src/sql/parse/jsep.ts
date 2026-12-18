@@ -806,7 +806,9 @@ export function treeToSql(tree: jsep.Expression, context: JsepContext): SQLQuery
         const exp = tree as jsep.CallExpression
         if(exp.callee.type !== 'Identifier') throw new Error('Not supported, function caller not an identifier')
         const callee = exp.callee as jsep.Identifier
-        const func = functionMapping[callee.name.toLowerCase() as keyof typeof functionMapping]
+        // own keys only: a plain-object lookup would also find '__proto__', 'constructor'...
+        const fname = callee.name.toLowerCase()
+        const func = Object.hasOwn(functionMapping, fname) ? functionMapping[fname as keyof typeof functionMapping] : undefined
         if(!func) throw new Error(`Function ${callee.name} not supported`)
 
         // special case for count() and count(*)
