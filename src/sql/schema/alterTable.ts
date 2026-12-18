@@ -218,7 +218,7 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
 
     if (needsTableChange) {
         const blockers = rebuildBlockers(table, others)
-        if (blockers.length) throw new Error(`Table ${tableName} - this change rebuilds the table (SQLite can't make it in place), and rebuilding it would delete or empty the rows of ${blockers.join(', ')}: a migration can't turn foreign keys off on D1. Make the change without a rebuild (add a new column instead of changing one), or remove the ON DELETE action first.`)
+        if (blockers.length) throw new Error(`Table ${tableName} - this change rebuilds the table (SQLite can't make it in place), and rebuilding it would delete or empty the rows of ${blockers.join(', ')}: a migration can't turn foreign keys off on D1. Do it in three deploys: remove the onDelete action from ${blockers.length === 1 ? 'that field' : 'those fields'}, make this change, then add the action back. Or add a new column instead of changing this one.`)
 
         // for revert
         const lastTable2 = {
