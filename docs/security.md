@@ -151,7 +151,7 @@ All user-facing inputs are validated with [Zod](https://zod.dev/) schemas:
 - Table/column names: alphanumeric + underscore, must start with a letter or underscore, max 255 characters
 - Action parameters: type-checked and strict-mode validated (extra fields rejected)
 - Values for number and yes/no columns: converted to numbers before access rules run (text that isn't a number is a 400), so a rule like `new.amt >= 0` sees what is stored
-- Hidden fields (`noSelect`, password, salt) can't be in a full-text search index: `teeny deploy` refuses it, since a search over the table would match inside them
+- Hidden fields (`noSelect`, password, salt) can't be in a full-text search index: `teeny deploy` refuses it, since a search over the table would match inside them; a worker that still has such an index refuses whole-table searches from anyone who can't read the field
 
 ### Error Responses
 

@@ -203,6 +203,9 @@ export interface JsepContext{
         table?: string
     }> // extra literal objects
     _checkColumns?: boolean
+    // columnified table names whose full-text index includes a field this request can't read; a search over the
+    // whole table would match inside it, so only column searches are allowed there
+    ftsHidden?: Record<string, boolean>
 
     // todo rename
     // automatically set unknown properties when accessing global objects to null.
@@ -234,10 +237,17 @@ export function createJsepContext(tableName: string, tables: TableData[], global
                 })),
         ] as JsepFieldType[]
     ]))
+    const ftsHidden = Object.fromEntries(tables.flatMap(t => {
+        const searched = t.fullTextSearch?.fields
+        if (!Array.isArray(searched) || t.fullTextSearch?.enabled === false) return []
+        const hidden = searched.some(n => { const f = t.fields.find(f => f.name === n); return !!f && !isFieldSelectable(f, isAdmin) })
+        return hidden ? [[columnify(t.name), true]] : []
+    }))
     return {
         tableName: columnify(tableName),
         globals,
         allTables,
+        ftsHidden,
         allowedTables: Object.fromEntries(allowedTables?.map(t=>[columnify(t), allTables[columnify(t)]])??[]),
         extras: extras || {},
         autoNullProps: autoNullProps,
@@ -659,6 +669,7 @@ export function treeToSql(tree: jsep.Expression, context: JsepContext): SQLQuery
                 const name = columnify(idn.name)
                 if(name === context.tableName){
                     // check if table
+                    if(context.ftsHidden?.[name]) throw new Error('Not supported - this table\'s search index includes a hidden field, so search a column instead (column @@ \'text\')')
                     ftsTableName = columnify(fts5TableName(idn.name))
                 }else if (context.allowedTables[context.tableName]?.find(f => f.name === name)) {
                     // check if column

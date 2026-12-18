@@ -4,6 +4,10 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ## Unreleased
 
+### Security
+
+- A worker whose search index includes a hidden field (deployed without `teeny deploy`, which refuses that since 0.1.5, or not redeployed) still matched inside it on a whole-table search, so the value could be guessed prefix by prefix. The worker now refuses a whole-table search (`posts @@ 'x'`) on such a table for anyone who can't read the field; column searches (`title @@ 'x'`) still work.
+
 ### Breaking
 
 - A schema change that rebuilds a table (a column's type, a constraint, a default) is refused when another table references it with `onDelete: 'CASCADE'`, `'SET NULL'` or `'SET DEFAULT'`: on D1 the rebuild would run that action and delete or empty those rows. `teeny generate` names the referencing column; make the change in two steps (drop the action, change the table, put it back) or copy the data by hand.
