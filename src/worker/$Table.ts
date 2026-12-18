@@ -459,8 +459,9 @@ export class $Table<T extends $Env = any>{
     private numericKind(field?: TableFieldData): 'bool' | 'number' | undefined {
         if(!field) return undefined
         const sqlType = String(field.sqlType ?? '').toLowerCase()
-        if(field.type === 'bool' || sqlType === 'boolean') return 'bool'
-        if(field.type === 'number' || field.type === 'integer' || /int|real|floa|doub|num|dec/.test(sqlType)) return 'number'
+        if(field.type === 'bool') return 'bool'
+        // a BOOLEAN column of another type (number, integer, select, relation) stores numbers like any numeric column
+        if(field.type === 'number' || field.type === 'integer' || sqlType === 'boolean' || /int|real|floa|doub|num|dec/.test(sqlType)) return 'number'
         return undefined
     }
 

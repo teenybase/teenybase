@@ -10,6 +10,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Fixed
 
+- A field of another type than `bool` in a BOOLEAN column (`type: 'number', sqlType: 'boolean'`) was treated as yes/no since 0.1.5: text `"5"` was a 400 while the number 5 was stored. It now takes numbers like any number field. Yes/no words (`true`/`false`) are accepted in any case, as in 0.1.5.
 - Text fields couldn't store the names of built-in JavaScript object properties: `{"note": "constructor"}` (or `"toString"`, `"__proto__"`) was a 400. They are stored as text now.
 - A migration that renames a column and adds another whose `check` names the new name failed with `no such column`: the column was added before the rename. Such a column is now created by the table rebuild, after the renames; other added columns are still added in place.
 - A SELECT in an action's `sql` written as the docs show it, `{type: 'SELECT', table: 'posts', ...}`, didn't type-check against `DatabaseSettings` (only `from` did), though the action ran it. `table` and `from` are both accepted now (`ActionSQLQuery`).

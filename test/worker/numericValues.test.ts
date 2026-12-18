@@ -9,9 +9,9 @@ import {setup} from '../data/test1/setup'
 let base: any
 beforeAll(async () => {
     base = structuredClone(await setup())
-    for (const c of ['n INTEGER', 'amt REAL', 'flag BOOLEAN', 'note TEXT', 'dec NUMERIC']) await env.PRIMARY_DB.prepare(`ALTER TABLE users ADD COLUMN ${c}`).run()
+    for (const c of ['n INTEGER', 'amt REAL', 'flag BOOLEAN', 'note TEXT', 'dec NUMERIC', 'score BOOLEAN']) await env.PRIMARY_DB.prepare(`ALTER TABLE users ADD COLUMN ${c}`).run()
     base.tables.find((t: any) => t.name === 'users').fields.push({name: 'n', type: 'integer', sqlType: 'integer'}, {name: 'amt', type: 'number', sqlType: 'real'},
-        {name: 'flag', type: 'bool', sqlType: 'boolean'}, {name: 'note', type: 'text', sqlType: 'text'}, {name: 'dec', type: 'number', sqlType: 'numeric'})
+        {name: 'flag', type: 'bool', sqlType: 'boolean'}, {name: 'note', type: 'text', sqlType: 'text'}, {name: 'dec', type: 'number', sqlType: 'numeric'}, {name: 'score', type: 'number', sqlType: 'boolean'})
 })
 const settings = (rule: string) => {
     const c = structuredClone(base), u = c.tables.find((t: any) => t.name === 'users')
@@ -107,4 +107,11 @@ test('text fields store the names of built-in object properties as text', async 
         expect([w, await post('true', 'update', {where: 'id == 2', setValues: {note: w}, returning: 'id'})]).toEqual([w, 'allowed'])
         expect([w, await stored('note')]).toEqual([w, {v: w, t: 'text'}])
     }
+})
+
+test('a number field stored in a BOOLEAN column takes numbers, not yes/no words', async () => {
+    expect(await post('true', 'update', {where: 'id == 2', setValues: {score: '5'}, returning: 'id'})).toEqual('allowed')
+    expect(await stored('score')).toEqual({v: 5, t: 'integer'})
+    expect(await write('new.score >= 0', 'score', '-5')).toEqual(['denied', 'denied'])
+    expect(await write('true', 'score', 'abc')).toEqual(['400 score must be a number', '400 score must be a number'])
 })
