@@ -89,6 +89,24 @@ describe('rebuilding a table that other rows reference', () => {
         expect(rows(d, 'PRAGMA foreign_key_check')).toEqual([])
     })
 
+    it('keeps rows that reference a column unique only through an index (indexes come back before the rows)', () => {
+        const withSlug = (codeType: 'text' | 'integer') => {
+            const c = settings(codeType) as any
+            c.tables[0].fields.push({name: 'slug', type: 'text', sqlType: 'text'})
+            c.tables[0].indexes = [{fields: ['slug'], unique: true}]
+            c.tables[1].fields.push({name: 'project_slug', type: 'relation', sqlType: 'text', foreignKey: {table: 'projects', column: 'slug'}})
+            return c as DatabaseSettings
+        }
+        const d = new DatabaseSync(':memory:')
+        migrateInTransaction(d, withSlug('text'))
+        d.exec(`INSERT INTO projects (id, code, slug) VALUES ('p1', '7', 'one')`)
+        d.exec(`INSERT INTO tasks (id, project, project_slug) VALUES ('t1', 'p1', 'one')`)
+        migrateInTransaction(d, withSlug('integer'), withSlug('text'))
+        expect(rows(d, `SELECT id, project, project_slug FROM tasks`)).toEqual([{id: 't1', project: 'p1', project_slug: 'one'}])
+        expect(rows(d, `SELECT name FROM sqlite_master WHERE type = 'index' AND name = 'idx_projects_slug'`).length).toEqual(1)
+        expect(rows(d, 'PRAGMA foreign_key_check')).toEqual([])
+    })
+
     it('leaves a reference that was already broken as it was', () => {
         // a rebuild copies every key unchanged, so it can't break a reference; one broken before stays broken
         const d = seeded()

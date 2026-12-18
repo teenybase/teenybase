@@ -147,6 +147,9 @@ export function createTableQuery(data: TableData, _rnd?: string, tempTableName?:
             sql2 += '\n' + createIndexQuery(data, index) + ';'
         }
     }
+    // a rebuild needs the indexes before the rows go back (a reference to a column that is unique only through an
+    // index fails with "foreign key mismatch" without it), and the triggers after (so they don't fire on the copy)
+    const sqlIndexes = sql2
 
     if(data.triggers){
         for (const trigger of data.triggers) {
@@ -162,7 +165,7 @@ export function createTableQuery(data: TableData, _rnd?: string, tempTableName?:
         }
     }
 
-    return {sql, sql2, sqlRevert}
+    return {sql, sql2, sqlRevert, sqlIndexes, sqlAfterIndexes: sql2.slice(sqlIndexes.length)}
 }
 
 export function migrateTableQuery(table: TableData, existingFields: string) {
@@ -194,12 +197,13 @@ export function migrateTableQuery(table: TableData, existingFields: string) {
         PRAGMA foreign_keys=OFF;
         PRAGMA defer_foreign_keys=ON;
         CREATE TABLE ${keptName} AS SELECT ${existingFields} FROM ${table.name};
-        ${createTable.sqlRevert /* drops X and its full-text table; sql2 creates and fills that again */}
+        ${createTable.sqlRevert /* drops X and its full-text table; sqlAfterIndexes creates and fills that again */}
         ${createTable.sql}
+        ${createTable.sqlIndexes}
         INSERT INTO ${table.name} (${existingFields})
          SELECT ${existingFields} FROM ${keptName};
         DROP TABLE ${keptName};
-        ${createTable.sql2}
+        ${createTable.sqlAfterIndexes}
         PRAGMA foreign_key_check;
         PRAGMA foreign_keys=ON;
     `.split('\n').map(s => s.trim()).join('\n')

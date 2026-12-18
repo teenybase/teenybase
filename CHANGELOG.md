@@ -4,10 +4,14 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ## Unreleased
 
+### Breaking
+
+- A schema change that rebuilds a table (a column's type, a constraint, a default) is refused when another table references it with `onDelete: 'CASCADE'`, `'SET NULL'` or `'SET DEFAULT'`: on D1 the rebuild would run that action and delete or empty those rows. `teeny generate` names the referencing column; make the change in two steps (drop the action, change the table, put it back) or copy the data by hand.
+
 ### Fixed
 
 - A SELECT in an action's `sql` written as the docs show it, `{type: 'SELECT', table: 'posts', ...}`, didn't type-check against `DatabaseSettings` (only `from` did), though the action ran it. `table` and `from` are both accepted now (`ActionSQLQuery`).
-- A change SQLite can't make in place (a column's type, a constraint, a default) rebuilds the table. When rows of other tables referenced it, the rebuild failed on D1 with `FOREIGN KEY constraint failed`, and with `onDelete: 'CASCADE'` or `'SET NULL'` it deleted or emptied those rows without an error: D1 applies a migration as one transaction, where the `PRAGMA foreign_keys=OFF` the rebuild relied on does nothing. A table that references itself couldn't be rebuilt either. The rows are now kept aside and put back with the foreign key checks deferred (`PRAGMA defer_foreign_keys`), so references without an ON DELETE action come through unchanged; a rebuild that would run a CASCADE, SET NULL or SET DEFAULT action is refused when the migration is generated, naming the referencing column. Every version up to 0.1.5 is affected.
+- A change SQLite can't make in place (a column's type, a constraint, a default) rebuilds the table. When rows of other tables referenced it, the rebuild failed on D1 with `FOREIGN KEY constraint failed`, and with `onDelete: 'CASCADE'` or `'SET NULL'` it deleted or emptied those rows without an error: D1 applies a migration as one transaction, where the `PRAGMA foreign_keys=OFF` the rebuild relied on does nothing. A table that references itself couldn't be rebuilt either. The rows are now kept aside and put back with the foreign key checks deferred (`PRAGMA defer_foreign_keys`), so references without an ON DELETE action come through unchanged (indexes are created again before the rows go back, so a reference to a column that is unique through an index holds); a rebuild that would run a CASCADE, SET NULL or SET DEFAULT action is refused when the migration is generated, naming the referencing column. Every version up to 0.1.5 is affected.
 
 ## 0.1.5 - 2026-12-14
 
