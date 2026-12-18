@@ -101,7 +101,8 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
     const checkNamesRenamed = (field: typeof changes.create[number]) => {
         if (!field.check || !renamedTo.length) return false
         const def = createFieldQuery(field), at = def.indexOf(' CHECK(')
-        const check = at < 0 ? '' : def.slice(at)
+        // text in single quotes is a value, not a column name ('source' as a string doesn't name the column source)
+        const check = at < 0 ? '' : def.slice(at).replace(/'(?:[^']|'')*'/g, "''")
         return renamedTo.some(n => new RegExp(`(^|[^\\w])${n.replace(/[^\w]/g, '\\$&')}([^\\w]|$)`).test(check))
     }
     const createStatements = [] as [string, string | undefined][]

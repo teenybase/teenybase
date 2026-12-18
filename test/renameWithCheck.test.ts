@@ -38,6 +38,16 @@ describe('renaming a column and adding one whose CHECK names it', () => {
         d.exec(`UPDATE assets SET key = 'k' WHERE id = 'a1'`)
     })
 
+    it('a renamed name inside a quoted string in the CHECK is a value, so the column is still added in place', () => {
+        const d = new DatabaseSync(':memory:')
+        apply(d, settings(false))
+        const next = settings(true) as any
+        next.tables[0].fields[2].check = "key IS NULL OR key <> 'source'"
+        const sql = apply(d, next, settings(false))
+        expect(sql).toMatch(/ADD COLUMN key/)
+        expect(sql).not.toMatch(/CREATE TABLE assets_rows_/)
+    })
+
     it('still adds a column in place when its CHECK names no renamed column', () => {
         const d = new DatabaseSync(':memory:')
         apply(d, settings(false))
