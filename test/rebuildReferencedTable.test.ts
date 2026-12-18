@@ -77,6 +77,23 @@ describe('rebuilding a table that other rows reference', () => {
         })
     }
 
+    for (const onDelete of ['CASCADE', 'SET NULL']) {
+        it(`the three-deploy workaround keeps every row (${onDelete})`, () => {
+            const d = seeded(onDelete)
+            // 1. remove the action, 2. make the change, 3. add the action back
+            migrateInTransaction(d, settings('text'), settings('text', onDelete))
+            migrateInTransaction(d, settings('integer'), settings('text'))
+            migrateInTransaction(d, settings('integer', onDelete), settings('integer'))
+            expect(rows(d, `SELECT id, code, typeof(code) AS t FROM projects ORDER BY id`)).toEqual([
+                {id: 'p1', code: 7, t: 'integer'}, {id: 'p2', code: 8, t: 'integer'},
+            ])
+            expect(rows(d, `SELECT id, project, parent FROM tasks ORDER BY id`)).toEqual([
+                {id: 't1', project: 'p1', parent: null}, {id: 't2', project: 'p1', parent: 't1'}, {id: 't3', project: 'p2', parent: 't2'},
+            ])
+            expect(rows(d, `SELECT sql FROM sqlite_master WHERE name = 'tasks'`)[0].sql).toMatch(new RegExp(`ON DELETE ${onDelete}`))
+        })
+    }
+
     it('rebuilds a table that references itself, with its rows', () => {
         const d = seeded()
         const next = settings('text')
