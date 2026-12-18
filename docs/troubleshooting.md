@@ -174,6 +174,8 @@ Error messages and fixes for the teenybase CLI, local development, deploys to Cl
 
 ## Query & Expression Errors
 
+**`Not supported - this table's search index includes a hidden field, so search a column instead`** — a search over the whole table (`posts @@ 'x'`) would also match inside a field you can't read, so it is refused. Search a readable column (`title @@ 'x'`), or remove the hidden field from `fullTextSearch.fields` (`teeny deploy` refuses it there anyway).
+
 **Expression syntax mistakes:**
 - `&&` → use `&` (AND)
 - `||` for OR → use `|` (`||` is string concatenation)

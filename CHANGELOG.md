@@ -11,7 +11,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 ### Breaking
 
 - A whole-table search (`posts @@ 'x'`) on a table whose search index includes a field the caller can't read is a 400 (it was a 200 that matched inside the hidden field). Search a column instead (`title @@ 'x'`). Admins are unaffected.
-- A number field stored in a BOOLEAN column (`type: 'number'` or `'integer'`, `sqlType: 'boolean'`) takes number text: `"5"`, `"1.0"` are stored (they were a 400 in 0.1.5); other text is `400 <field> must be a number`.
+- A field of another type than `bool` stored in a BOOLEAN column (`type: 'number'`, `'integer'`, `'select'` or `'relation'`, `sqlType: 'boolean'`) takes number text: `"5"`, `"1.0"` are stored (they were a 400 in 0.1.5); other text is `400 <field> must be a number`.
 - Text fields store `"constructor"`, `"toString"`, `"__proto__"` and the other names of built-in JavaScript object properties (they were a 400).
 - A schema change that rebuilds a table (a column's type, a constraint, a default) is refused when another table references it with `onDelete: 'CASCADE'`, `'SET NULL'` or `'SET DEFAULT'`: on D1 the rebuild would run that action and delete or empty those rows. `teeny generate` names the referencing column; do it in three deploys (remove `onDelete`, make the change, add it back). The check looks at the references in the database during the migration, so removing the action in the same deploy doesn't get past it; a referencing table created in the same deploy is empty and doesn't count.
 
