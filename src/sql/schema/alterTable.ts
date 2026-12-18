@@ -10,7 +10,7 @@ import {
 import {tableDataSchema} from '../../types/zod/tableDataSchema';
 import { zParseWithPath } from '../../utils/zod';
 
-export function alterTable([table, lastTable, changes]: AlterTable, others: TableData[]) {
+export function alterTable([table, lastTable, changes]: AlterTable, others: TableData[], lastOthers?: TableData[]) {
     table = zParseWithPath(tableDataSchema, table, ['table', table.name])
     let statements = [] as [string, string | undefined][]
     const tableName = table.name // todo columnify?
@@ -217,7 +217,7 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
     // todo add to logs for triggers
 
     if (needsTableChange) {
-        const blockers = rebuildBlockers(table, others)
+        const blockers = rebuildBlockers(table, others, lastTable.name, lastOthers)
         if (blockers.length) throw new Error(`Table ${tableName} - this change rebuilds the table (SQLite can't make it in place), and rebuilding it would delete or empty the rows of ${blockers.join(', ')}: a migration can't turn foreign keys off on D1. Do it in three deploys: remove the onDelete action from ${blockers.length === 1 ? 'that field' : 'those fields'}, make this change, then add the action back. Or add a new column instead of changing this one.`)
 
         // for revert

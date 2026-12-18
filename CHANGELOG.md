@@ -10,7 +10,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Breaking
 
-- A schema change that rebuilds a table (a column's type, a constraint, a default) is refused when another table references it with `onDelete: 'CASCADE'`, `'SET NULL'` or `'SET DEFAULT'`: on D1 the rebuild would run that action and delete or empty those rows. `teeny generate` names the referencing column; make the change in two steps (drop the action, change the table, put it back) or copy the data by hand.
+- A schema change that rebuilds a table (a column's type, a constraint, a default) is refused when another table references it with `onDelete: 'CASCADE'`, `'SET NULL'` or `'SET DEFAULT'`: on D1 the rebuild would run that action and delete or empty those rows. `teeny generate` names the referencing column; do it in three deploys (remove `onDelete`, make the change, add it back). The check looks at the references in the database during the migration, so removing the action in the same deploy doesn't get past it; a referencing table created in the same deploy is empty and doesn't count.
 
 ### Fixed
 

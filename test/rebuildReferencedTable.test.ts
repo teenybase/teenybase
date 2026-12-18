@@ -94,6 +94,25 @@ describe('rebuilding a table that other rows reference', () => {
         })
     }
 
+    it('refuses when the same deploy also removes the action or the field (it is still live during the rebuild)', () => {
+        const last = settings('text', 'CASCADE')
+        const noField = settings('integer') as any
+        noField.tables[1].fields = noField.tables[1].fields.filter((f: any) => f.name !== 'project')
+        for (const next of [settings('integer'), settings('integer', 'RESTRICT'), noField as DatabaseSettings])
+            expect(() => generateMigrations(clone(next), clone(last))).toThrow('would delete or empty the rows of tasks.project (ON DELETE CASCADE)')
+    })
+
+    it('a referencing table created in the same deploy is empty, so it does not block the rebuild', () => {
+        const d = new DatabaseSync(':memory:')
+        const only = settings('text') as any
+        only.tables = [only.tables[0]]
+        migrateInTransaction(d, only)
+        d.exec(`INSERT INTO projects (id, code) VALUES ('p1', '7')`)
+        migrateInTransaction(d, settings('integer', 'CASCADE'), only)
+        expect(rows(d, `SELECT id, code, typeof(code) AS t FROM projects`)).toEqual([{id: 'p1', code: 7, t: 'integer'}])
+        expect(rows(d, `SELECT count(*) AS n FROM tasks`)).toEqual([{n: 0}])
+    })
+
     it('rebuilds a table that references itself, with its rows', () => {
         const d = seeded()
         const next = settings('text')

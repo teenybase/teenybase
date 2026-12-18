@@ -213,16 +213,29 @@ export function migrateTableQuery(table: TableData, existingFields: string) {
  * Other tables whose references to `table` would be emptied or deleted by a rebuild of it: ON DELETE CASCADE,
  * SET NULL or SET DEFAULT. Dropping a table runs those actions even with foreign key checks deferred, and D1 can't
  * turn foreign keys off inside a migration, so such a rebuild would silently change the other table's rows.
+ *
+ * What counts is the database while the migration runs, so with `lastOthers` (the other tables in the previous
+ * config) their references are checked too: a deploy that also removes the action, or the field, still has it live
+ * when the table is rebuilt. A table that is new in this deploy is empty, so its references don't count.
  */
-export function rebuildBlockers(table: TableData, others: TableData[]) {
-    const out: string[] = []
+export function rebuildBlockers(table: TableData, others: TableData[], lastTableName?: string, lastOthers?: TableData[]) {
+    const out = new Set<string>()
+    const destructive = (a?: string) => { const x = a?.toUpperCase(); return x && x !== 'NO ACTION' && x !== 'RESTRICT' ? x : undefined }
+    const existed = lastOthers ? new Set(lastOthers.map(t => t.name)) : undefined
     for (const o of others) {
+        if (existed && !existed.has(o.lastName ?? o.name)) continue
         for (const f of o.fields) {
-            const action = f.foreignKey?.onDelete?.toUpperCase()
-            if (f.foreignKey?.table === table.name && action && action !== 'NO ACTION' && action !== 'RESTRICT') out.push(`${o.name}.${f.name} (ON DELETE ${action})`)
+            const action = destructive(f.foreignKey?.onDelete)
+            if (f.foreignKey?.table === table.name && action) out.add(`${o.name}.${f.name} (ON DELETE ${action})`)
         }
     }
-    return out
+    for (const o of lastOthers ?? []) {
+        for (const f of o.fields) {
+            const action = destructive(f.foreignKey?.onDelete)
+            if (f.foreignKey?.table === (lastTableName ?? table.name) && action) out.add(`${o.name}.${f.name} (ON DELETE ${action})`)
+        }
+    }
+    return [...out]
 }
 
 export function sqliteSupportedColumnAdd(field: TableFieldData) {

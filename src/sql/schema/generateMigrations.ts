@@ -40,6 +40,8 @@ export function generateMigrations(nextConfig: DatabaseSettings, lastConfig: Par
     if (!changes) return {migrations: [], config: config, changes: null}
     const name = (op: string, table: TableData) => `${String(index++).padStart(5, '0')}_${op}_table_${table.name}.sql`
     const others = (table: TableData) => config.tables.filter((t) => t.name !== table.name)
+    // the other tables as the database has them before this migration (for checks that depend on what is live)
+    const lastOthers = (table: TableData) => ((lastConfig?.tables ?? []) as TableData[]).filter((t) => t.name !== table.name)
     const migrations = [
         ...changes.create.map(item => ({
             name: name('create', item),
@@ -51,7 +53,7 @@ export function generateMigrations(nextConfig: DatabaseSettings, lastConfig: Par
         })),
         ...changes.alter.map(item => ({
             name: name('alter', item[0]),
-            ...alterTable(item, others(item[0]))
+            ...alterTable(item, others(item[0]), lastOthers(item[1]))
         }))
     ].filter(m => m.sql.trim().length)
 
