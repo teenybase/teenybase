@@ -14,6 +14,8 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Fixed
 
+- Dropping a table and, in the same deploy, the field that referenced it (`projects` and `tasks.project`) deleted the referencing rows with `onDelete: 'CASCADE'`, or failed the migration with no action: the table was dropped first. The referencing tables are now changed first, then the tables dropped. Every version up to 0.1.5 is affected.
+- A table rebuild (a type, constraint or default change) restarted an `autoIncrement` counter at the largest id left, so ids of deleted rows were handed out again. The counter is kept. Every version up to 0.1.5 is affected.
 - Missing from the 0.1.5 notes:
   - The rule that a JSON value needs a name also applies to `returning` on insert, update and delete (`returning: "data ->> '$.x' => x"`).
   - A `set`/`expr` expression that builds the text `'true'` for a yes/no field is cast to 0 (false); a plain `'true'` value is still true.

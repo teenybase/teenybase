@@ -168,7 +168,7 @@ export function createTableQuery(data: TableData, _rnd?: string, tempTableName?:
     return {sql, sql2, sqlRevert, sqlIndexes, sqlAfterIndexes: sql2.slice(sqlIndexes.length)}
 }
 
-export function migrateTableQuery(table: TableData, existingFields: string) {
+export function migrateTableQuery(table: TableData, existingFields: string, keepSequence = false) {
     // If foreign key constraints are enabled, disable them using PRAGMA foreign_keys=OFF.
     // Start a transaction.
     // Remember the format of all indexes, triggers, and views associated with table X. This information will be needed in step 8 below. One way to do this is to run a query like the following: SELECT type, sql FROM sqlite_schema WHERE tbl_name='X'.
@@ -193,16 +193,29 @@ export function migrateTableQuery(table: TableData, existingFields: string) {
     // `foreign_keys=OFF/ON` stay for a plain SQLite outside a transaction, where they take effect.
     const keptName = table.name + '_rows_' + randomString(5)
     const createTable = createTableQuery(table)
+    // An AUTOINCREMENT table's counter lives in sqlite_sequence, and the drop removes it; putting the rows back would
+    // restart it at the largest id left, so ids of deleted rows would be handed out again. It is kept and put back.
+    const seqName = keptName + '_seq'
+    // only when the old table had one too: otherwise sqlite_sequence may not exist yet
+    const autoIncrement = keepSequence && table.fields.some(f => f.autoIncrement)
+    const seqKeep = autoIncrement ? `CREATE TABLE ${seqName} AS SELECT seq FROM sqlite_sequence WHERE name = '${table.name}';` : ''
+    const seqRestore = autoIncrement ? [
+        `UPDATE sqlite_sequence SET seq = (SELECT max(seq) FROM ${seqName}) WHERE name = '${table.name}' AND seq < (SELECT max(seq) FROM ${seqName});`,
+        `INSERT INTO sqlite_sequence (name, seq) SELECT '${table.name}', max(seq) FROM ${seqName} WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = '${table.name}') HAVING max(seq) IS NOT NULL;`,
+        `DROP TABLE ${seqName};`,
+    ].join('\n') : ''
     return `
         PRAGMA foreign_keys=OFF;
         PRAGMA defer_foreign_keys=ON;
         CREATE TABLE ${keptName} AS SELECT ${existingFields} FROM ${table.name};
+        ${seqKeep}
         ${createTable.sqlRevert /* drops X and its full-text table; sqlAfterIndexes creates and fills that again */}
         ${createTable.sql}
         ${createTable.sqlIndexes}
         INSERT INTO ${table.name} (${existingFields})
          SELECT ${existingFields} FROM ${keptName};
         DROP TABLE ${keptName};
+        ${seqRestore}
         ${createTable.sqlAfterIndexes}
         PRAGMA foreign_key_check;
         PRAGMA foreign_keys=ON;

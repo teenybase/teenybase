@@ -1,0 +1,54 @@
+import {describe, expect, it} from 'vitest'
+import {DatabaseSync} from 'node:sqlite'
+import {DatabaseSettings, generateMigrations} from '../src'
+
+// Two ways a migration silently lost or reused data (both in 0.1.5 and earlier), run on a real SQLite inside a
+// transaction with foreign keys on, as D1 applies it:
+// - dropping a table and, in the same deploy, the field that referenced it: the drop ran first, so ON DELETE CASCADE
+//   deleted the referencing rows (SET NULL emptied them; with no action the migration failed);
+// - a table rebuild restarted the AUTOINCREMENT counter at the largest id left, so a deleted row's id came back.
+
+const S = (tables: any[]) => ({appUrl: 'https://localhost', jwtSecret: 'test-secret-1234567890', tables} as unknown as DatabaseSettings)
+const id = {name: 'id', type: 'text', sqlType: 'text', primary: true, usage: 'record_uid', notNull: true}
+const T = (name: string, fields: any[]) => ({name, fields: [id, ...fields], extensions: [{name: 'rules'}]})
+const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o))
+const apply = (d: DatabaseSync, next: DatabaseSettings, last?: DatabaseSettings) => {
+    const {migrations} = generateMigrations(clone(next), last ? clone(last) : undefined)
+    d.exec('BEGIN')
+    try { for (const m of migrations) d.exec(m.sql); d.exec('COMMIT') } catch (e) { d.exec('ROLLBACK'); throw e }
+}
+const rows = (d: DatabaseSync, sql: string) => d.prepare(sql).all().map(r => ({...r}))
+
+describe('dropping a table and the field that referenced it in one deploy', () => {
+    for (const onDelete of [undefined, 'CASCADE', 'SET NULL']) it(`keeps the referencing rows (${onDelete ?? 'no action'})`, () => {
+        const d = new DatabaseSync(':memory:')
+        const fk = {name: 'project', type: 'relation', sqlType: 'text', foreignKey: {table: 'projects', column: 'id', ...(onDelete ? {onDelete} : {})}}
+        const before = S([T('projects', []), T('tasks', [fk, {name: 'title', type: 'text', sqlType: 'text'}])])
+        apply(d, before)
+        d.exec(`INSERT INTO projects (id) VALUES ('p1'); INSERT INTO tasks (id, project, title) VALUES ('t1', 'p1', 'keep me')`)
+        apply(d, S([T('tasks', [{name: 'title', type: 'text', sqlType: 'text'}])]), before)
+        expect(rows(d, `SELECT id, title FROM tasks`)).toEqual([{id: 't1', title: 'keep me'}])
+        expect(rows(d, `SELECT name FROM sqlite_master WHERE name = 'projects'`)).toEqual([])
+    })
+})
+
+describe('a table rebuild', () => {
+    const t = (v: any) => S([{name: 'c', fields: [{name: 'id', type: 'integer', sqlType: 'integer', primary: true, autoIncrement: true}, v], extensions: [{name: 'rules'}]}])
+    const text = {name: 'v', type: 'text', sqlType: 'text'}, int = {name: 'v', type: 'integer', sqlType: 'integer'}
+    it('keeps the AUTOINCREMENT counter, so a deleted id is not handed out again', () => {
+        const d = new DatabaseSync(':memory:')
+        apply(d, t(text))
+        d.exec(`INSERT INTO c (v) VALUES ('1'), ('2'), ('3'); DELETE FROM c WHERE id = 3`)
+        apply(d, t(int), t(text))
+        d.exec(`INSERT INTO c (v) VALUES (9)`)
+        expect(rows(d, `SELECT id FROM c WHERE v = 9`)).toEqual([{id: 4}])
+    })
+    it('keeps the counter of a table that is empty when rebuilt', () => {
+        const d = new DatabaseSync(':memory:')
+        apply(d, t(text))
+        d.exec(`INSERT INTO c (v) VALUES ('1'), ('2'); DELETE FROM c`)
+        apply(d, t(int), t(text))
+        d.exec(`INSERT INTO c (v) VALUES (9)`)
+        expect(rows(d, `SELECT id FROM c`)).toEqual([{id: 3}])
+    })
+})

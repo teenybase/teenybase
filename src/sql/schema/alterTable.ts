@@ -233,7 +233,8 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
         const existingFields = table.fields.map(f => f.name).filter(f => !changes.create.find(f1 => f1.name === f))
         const fieldsStr = existingFields.join(', ')
 
-        statements.push([migrateTableQuery(table, fieldsStr), migrateTableQuery(lastTable2, fieldsStr)])
+        const bothAutoIncrement = table.fields.some(f => f.autoIncrement) && lastTable.fields.some(f => f.autoIncrement)
+        statements.push([migrateTableQuery(table, fieldsStr, bothAutoIncrement), migrateTableQuery(lastTable2, fieldsStr, bothAutoIncrement)])
 
         logs.push(`⚠ Recreate Table with new schema - ${tableName}`)
     }

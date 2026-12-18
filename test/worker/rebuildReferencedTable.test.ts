@@ -49,3 +49,26 @@ describe('rebuilding a referenced table on D1', () => {
         expect(await all(`SELECT name FROM sqlite_master WHERE type = 'table' AND name LIKE 'rb_projects%'`)).toEqual([{name: 'rb_projects'}])
     })
 })
+
+describe('a table rebuild on D1', () => {
+    const t = (v: any) => ({appUrl: 'https://localhost', jwtSecret: 'test-secret-1234567890', tables: [
+        {name: 'rb_counter', fields: [{name: 'id', type: 'integer', sqlType: 'integer', primary: true, autoIncrement: true}, v], extensions: [{name: 'rules'}]},
+    ]} as unknown as DatabaseSettings)
+    const text = {name: 'v', type: 'text', sqlType: 'text'}, int = {name: 'v', type: 'integer', sqlType: 'integer'}
+    test('keeps the AUTOINCREMENT counter (sqlite_sequence is writable in a migration)', async () => {
+        await apply(t(text))
+        await env.PRIMARY_DB.prepare(`INSERT INTO rb_counter (v) VALUES ('1'), ('2'), ('3')`).run()
+        await env.PRIMARY_DB.prepare(`DELETE FROM rb_counter WHERE id = 3`).run()
+        await apply(t(int), t(text))
+        await env.PRIMARY_DB.prepare(`INSERT INTO rb_counter (v) VALUES (9)`).run()
+        expect(await all(`SELECT id FROM rb_counter WHERE v = 9`)).toEqual([{id: 4}])
+    })
+    test('keeps the counter of an empty table (the counter row is inserted back)', async () => {
+        await apply(t(text))
+        await env.PRIMARY_DB.prepare(`INSERT INTO rb_counter (v) VALUES ('1'), ('2')`).run()
+        await env.PRIMARY_DB.prepare(`DELETE FROM rb_counter`).run()
+        await apply(t(int), t(text))
+        await env.PRIMARY_DB.prepare(`INSERT INTO rb_counter (v) VALUES (9)`).run()
+        expect(await all(`SELECT id FROM rb_counter`)).toEqual([{id: 3}])
+    })
+})

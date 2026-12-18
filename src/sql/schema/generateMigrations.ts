@@ -42,19 +42,31 @@ export function generateMigrations(nextConfig: DatabaseSettings, lastConfig: Par
     const others = (table: TableData) => config.tables.filter((t) => t.name !== table.name)
     // the other tables as the database has them before this migration (for checks that depend on what is live)
     const lastOthers = (table: TableData) => ((lastConfig?.tables ?? []) as TableData[]).filter((t) => t.name !== table.name)
+    // A dropped table may still be referenced in the database by a field that this deploy removes or changes. Dropping
+    // the table first would run that reference's ON DELETE action (deleting or emptying the rows) or fail the foreign
+    // key check, so the tables that referenced a dropped table are changed first, then the tables are dropped.
+    const droppedNames = new Set(changes.drop.map(t => t.name))
+    for (const t of changes.drop) {
+        if (!config.tables.some(n => n.name === t.name)) continue
+        const ref = ((lastConfig?.tables ?? []) as TableData[]).find(o => o.fields.some(f => f.foreignKey?.table === t.name))
+        if (ref) throw new Error(`Table ${t.name} is dropped and another table takes its name in the same deploy, while ${ref.name} references it: do it in two deploys`)
+    }
+    const refsDropped = (item: typeof changes.alter[number]) => item[1].fields.some(f => f.foreignKey && droppedNames.has(f.foreignKey.table))
+    const alter = (item: typeof changes.alter[number]) => ({
+        name: name('alter', item[0]),
+        ...alterTable(item, others(item[0]), lastOthers(item[1]))
+    })
     const migrations = [
         ...changes.create.map(item => ({
             name: name('create', item),
             ...createTable(item, others(item))
         })),
+        ...changes.alter.filter(refsDropped).map(alter),
         ...changes.drop.map(item => ({
             name: name('drop', item),
             ...dropTable(item, others(item))
         })),
-        ...changes.alter.map(item => ({
-            name: name('alter', item[0]),
-            ...alterTable(item, others(item[0]), lastOthers(item[1]))
-        }))
+        ...changes.alter.filter(item => !refsDropped(item)).map(alter),
     ].filter(m => m.sql.trim().length)
 
     const extraLogs = [] as string[]
