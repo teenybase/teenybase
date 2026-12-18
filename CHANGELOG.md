@@ -14,6 +14,12 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Fixed
 
+- Missing from the 0.1.5 notes:
+  - The rule that a JSON value needs a name also applies to `returning` on insert, update and delete (`returning: "data ->> '$.x' => x"`).
+  - A `set`/`expr` expression that builds the text `'true'` for a yes/no field is cast to 0 (false); a plain `'true'` value is still true.
+  - Plain digits from 2^53 (`"9007199254740992"`, exact in a double too) up to 2^63 are refused in non-REAL columns.
+  - Values stored as text in number columns by earlier versions (`"abc"`, `""`) stay as they are; update them if they matter.
+  - New exports: `hiddenFullTextSearchFields` and `assertNoHiddenFullTextSearchFields` (from `teenybase`), and `dotenvWithValue` (from `teenybase/node/cli-utils`).
 - A field of another type than `bool` in a BOOLEAN column (`type: 'number', sqlType: 'boolean'`) was treated as yes/no since 0.1.5: text `"5"` was a 400 while the number 5 was stored. It now takes numbers like any number field. Yes/no words (`true`/`false`) are accepted in any case, as in 0.1.5.
 - Text fields couldn't store the names of built-in JavaScript object properties: `{"note": "constructor"}` (or `"toString"`, `"__proto__"`) was a 400. They are stored as text now.
 - A migration that renames a column and adds another whose `check` names the new name failed with `no such column`: the column was added before the rename. Such a column is now created by the table rebuild, after the renames; other added columns are still added in place.
