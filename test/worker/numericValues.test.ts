@@ -101,3 +101,10 @@ test('large numbers that SQLite stores as decimals anyway are kept, as in 0.1.4'
     expect(await post('true', 'update', {where: 'id == 2', setValues: {n: '9223372036854775808'}, returning: 'id'})).toEqual('allowed')
     expect((await stored('n')).t).toEqual('real')
 })
+
+test('text fields store the names of built-in object properties as text', async () => {
+    for (const w of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+        expect([w, await post('true', 'update', {where: 'id == 2', setValues: {note: w}, returning: 'id'})]).toEqual([w, 'allowed'])
+        expect([w, await stored('note')]).toEqual([w, {v: w, t: 'text'}])
+    }
+})

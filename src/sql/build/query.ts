@@ -104,7 +104,8 @@ export function literalToQuery(l: SQLLiteral | SQLQuery | string, wrap = true, r
         }
     }
     l1 = (isLiteral && typeof l === 'object') ? l1 : (l as string)
-    let lm = typeof l1 !== "object" ? literalMapping[l1 as any] : undefined
+    // own keys only: a plain-object lookup would also find 'constructor', 'toString', '__proto__'...
+    let lm = typeof l1 !== "object" && Object.hasOwn(literalMapping, l1 as any) ? literalMapping[l1 as any] : undefined
     if(lm !== undefined) // apparently both m[true] and m['true'] resolves to 1 in js.
         return {q: lm, _readOnly: true}
     if(l1 === null || l1 === undefined) return {q: 'NULL', _readOnly: true}
