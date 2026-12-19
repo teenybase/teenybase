@@ -1,0 +1,58 @@
+import {describe, expect, it} from 'vitest'
+import {DatabaseSync} from 'node:sqlite'
+import {DatabaseSettings, generateMigrations} from '../src'
+
+// Full-text search and dropped columns in a change that rebuilds the table (found by the 2026-12-18 migration bug hunt,
+// all in 0.1.6 and earlier). Runs the generated SQL on a real SQLite inside a transaction, as D1 applies it.
+
+const S = (tables: any[]) => ({appUrl: 'https://localhost', jwtSecret: 'test-secret-1234567890', tables} as unknown as DatabaseSettings)
+const T = (name: string, fields: any[], extra: any = {}) => ({name, fields: [{name: 'id', type: 'text', sqlType: 'text', primary: true, usage: 'record_uid', notNull: true}, ...fields], extensions: [{name: 'rules'}], ...extra})
+const txt = (name: string, extra: any = {}) => ({name, type: 'text', sqlType: 'text', ...extra})
+const int = (name: string, extra: any = {}) => ({name, type: 'integer', sqlType: 'integer', ...extra})
+const clone = <T>(o: T): T => JSON.parse(JSON.stringify(o))
+const apply = (d: DatabaseSync, next: DatabaseSettings, last?: DatabaseSettings) => {
+    const {migrations} = generateMigrations(clone(next), last ? clone(last) : undefined)
+    d.exec('BEGIN')
+    try { for (const m of migrations) d.exec(m.sql); d.exec('COMMIT') } catch (e) { d.exec('ROLLBACK'); throw e }
+}
+const rows = (d: DatabaseSync, sql: string) => d.prepare(sql).all().map(r => ({...r}))
+const names = (d: DatabaseSync) => rows(d, `SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'`).map(r => r.name)
+const search = (d: DatabaseSync, fts: string, q: string) => rows(d, `SELECT rowid FROM ${fts} WHERE ${fts} MATCH '${q}'`).length
+
+describe('full-text search in a change that rebuilds the table', () => {
+    it('drops a column that was in the index', () => {
+        const d = new DatabaseSync(':memory:')
+        const s0 = S([T('n', [txt('body'), txt('tag'), txt('k')], {fullTextSearch: {fields: ['body', 'tag']}})]); apply(d, s0)
+        d.exec(`INSERT INTO n (id, body, tag, k) VALUES ('a', 'hello', 'x', '1')`)
+        apply(d, S([T('n', [txt('body'), int('k')], {fullTextSearch: {fields: ['body']}})]), s0)
+        expect(rows(d, `SELECT id, body, k FROM n`)).toEqual([{id: 'a', body: 'hello', k: 1}])
+        expect(search(d, 'fts5_n_idx', 'hello')).toEqual(1)
+    })
+    it('removing full-text search drops its index, so it can be added back later', () => {
+        const d = new DatabaseSync(':memory:')
+        const fts = {fullTextSearch: {fields: ['body']}}
+        const s0 = S([T('n', [txt('body'), txt('k')], fts)]); apply(d, s0)
+        const s1 = S([T('n', [txt('body'), int('k')])]); apply(d, s1, s0)
+        expect(names(d)).not.toContain('fts5_n_idx')
+        apply(d, S([T('n', [txt('body'), int('k')], fts)]), s1)
+        expect(names(d)).toContain('fts5_n_idx')
+    })
+    it('renaming an indexed column (also with an added column whose CHECK names it)', () => {
+        const d = new DatabaseSync(':memory:')
+        const s0 = S([T('n', [txt('body'), txt('k')], {fullTextSearch: {fields: ['body']}})]); apply(d, s0)
+        d.exec(`INSERT INTO n (id, body, k) VALUES ('a', 'hello', '1')`)
+        const s1 = S([T('n', [txt('text', {lastName: 'body'}), int('k'), txt('extra', {check: {q: 'extra IS NULL OR text IS NOT NULL'}})], {fullTextSearch: {fields: ['text']}})])
+        apply(d, s1, s0)
+        expect(rows(d, `SELECT id, text, k, extra FROM n`)).toEqual([{id: 'a', text: 'hello', k: 1, extra: null}])
+        expect(search(d, 'fts5_n_idx', 'hello')).toEqual(1)
+    })
+})
+
+it('renaming a table and dropping a unique column in one change keeps the rename', () => {
+    const d = new DatabaseSync(':memory:')
+    const s0 = S([T('a', [txt('u', {unique: true}), txt('v')])]); apply(d, s0)
+    d.exec(`INSERT INTO a (id, u, v) VALUES ('x', 'u1', 'kept')`)
+    apply(d, S([T('b', [txt('v')], {lastName: 'a', r2Base: 'a'})]), s0)
+    expect(rows(d, `SELECT id, v FROM b`)).toEqual([{id: 'x', v: 'kept'}])
+    expect(names(d)).not.toContain('a')
+})

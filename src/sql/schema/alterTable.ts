@@ -42,7 +42,11 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
     const renamedFieldNames = {} as any; // this is not used right now.
     let needsTableChange = false
 
-    // deleted fields
+    // deleted fields. Held back until `needsTableChange` is final (like the added columns below): a rebuild leaves
+    // the dropped columns out anyway, and a DROP COLUMN run first can fail on triggers that still name the column
+    // (the full-text index's) or be the only statement wiped along with others.
+    const dropStatements = [] as [string, string | undefined][]
+    const dropInsertAt = statements.length
     for (const field of changes.drop) {
         // is this required again?
         const fkCheck = others.find(t => t.fields.find(f => f.foreignKey && (f.foreignKey.table === tableName && f.foreignKey.column === field.name)))
@@ -61,7 +65,7 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
         // The column appears in a trigger or view.
 
         if (!sqliteSupportedColumnAdd(field)) needsTableChange = true
-        statements.push([
+        dropStatements.push([
             `ALTER TABLE ${tableName} DROP COLUMN ${field.name};`,
             `ALTER TABLE ${tableName}
                 ADD COLUMN ${createFieldQuery({...field, name: field.name})};`,
@@ -69,8 +73,6 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
         logs.push(`⚠ Field Dropped - ${tableName}.${field.name}`)
     }
 
-    // no point in deleting since we are recreating the whole table anyway without those columns
-    if (needsTableChange) statements = []
 
     // Note: (from pocketbase)
     // We are using a temporary column name when adding or renaming columns
@@ -202,6 +204,8 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
         for (const tempName of createdTempNames) delete toRename[tempName]
     } else {
         statements.splice(createInsertAt, 0, ...createStatements)
+        // drops first, as before (no point in dropping when the table is recreated without those columns anyway)
+        statements.splice(dropInsertAt, 0, ...dropStatements)
     }
 
     for (const [tempName, actualName] of Object.entries(toRename)) {
@@ -219,8 +223,9 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
 
     if (needsTableChange) {
         const rekey = rekeyPlan(table, lastTable, others, lastOthers ?? [], renamedFieldNames)
-        // a renamed table's old full-text index would stay behind (the rebuild drops only the new name's)
-        if (!rekey && table.name !== lastTable.name) {
+        // the old full-text index goes first: the rebuild only drops the next config's, so a renamed table, removed
+        // full-text search or a dropped indexed column would leave the old one (and triggers naming old columns) behind
+        if (!rekey) {
             const lastFts = createFts5Query(lastTable)
             if (lastFts) statements.push([lastFts.sqlRevert, lastFts.sql])
         }
@@ -231,7 +236,8 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
             name: tableName,
             fields: lastTable.fields.map(f => ({
                 ...f, name: renamedFieldNames[f.name] ? renamedFieldNames[f.name] : f.name
-            }))
+            })),
+            ...(lastTable.fullTextSearch ? {fullTextSearch: {...lastTable.fullTextSearch, fields: lastTable.fullTextSearch.fields.map(n => renamedFieldNames[n] ?? n)}} : {}),
         }
 
         // fields except the newly added ones

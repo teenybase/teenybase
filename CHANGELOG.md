@@ -11,7 +11,8 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 ### Fixed
 
 - Making a column `notNull` with a `default` failed with `NOT NULL constraint failed` when rows had it empty. Those rows now get the default, as other migration tools do. A `notNull` column without a default still fails on such rows.
-- Renaming a table in a change that also rebuilds it left the old full-text index (`fts5_<old>_idx`) behind, so a later table with the old name and full-text search failed to migrate.
+- Full-text search in a change that rebuilds the table (a type, constraint or default change): dropping a column that was in the index failed (`error in trigger fts5_..._ai`); removing full-text search, or renaming the table, left the old `fts5_<name>_idx` behind, so adding it back failed with `already exists`; renaming an indexed column failed to generate (`Invalid fields for fts`). The old index is now dropped first, and the new one created and filled after the rows.
+- Renaming a table and dropping a unique or relation column in the same change failed with `no such table`: the rename was thrown away when the change turned into a rebuild.
 - Up to 0.1.5, rebuilding a table that references itself with `onDelete: 'CASCADE'` deleted every row that had a parent (`'SET NULL'` emptied the links); 0.1.6 already keeps them. Missing from the 0.1.6 notes.
 
 ## 0.1.6 - 2026-12-18
