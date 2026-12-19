@@ -188,3 +188,22 @@ it('a referencing table with a column named rowid keeps its references (the row 
     apply(d, c('integer'), c('text'))
     expect(rows(d, `SELECT id, "rowid" AS r, pid FROM kids ORDER BY id`)).toEqual([{id: 'a', r: 'same', pid: 'p1'}, {id: 'b', r: 'same', pid: 'p2'}, {id: 'c', r: null, pid: 'p3'}])
 })
+
+describe('the safety net before the drop: a reference that still matches a key stops the migration, nothing is deleted', () => {
+    const c = (keyType: string, codeType: 'text' | 'integer') => S([
+        {name: 'p', fields: [{name: 'id', type: keyType === 'blob' ? 'blob' : 'text', sqlType: keyType, primary: true, notNull: true}, {...text('code'), type: codeType === 'text' ? 'text' : 'integer', sqlType: codeType}], extensions: [{name: 'rules'}]},
+        {name: 'kid', fields: [textId, {name: 'pid', type: keyType === 'blob' ? 'blob' : 'relation', sqlType: keyType, foreignKey: {table: 'p', column: 'id', onDelete: 'CASCADE', onUpdate: 'CASCADE'}}], extensions: [{name: 'rules'}]},
+    ])
+    for (const [label, keyType, parents, kids] of [
+        ['BLOB values in a TEXT key', 'text', `(x'01', '1'), (x'FF01', '2')`, `('a', x'01'), ('b', x'FF01')`],
+        ['a TEXT key starting with byte 0xFF', 'text', `('A', '1'), (CAST(x'FF41' AS TEXT), '2')`, `('a', 'A'), ('b', CAST(x'FF41' AS TEXT))`],
+        ['REAL values in a BLOB key', 'blob', `(x'01', '1'), (-1.5, '2'), (-2.5, '3')`, `('a', x'01'), ('b', -1.5), ('c', -2.5)`],
+    ] as const) it(label, () => {
+        const d = new DatabaseSync(':memory:')
+        apply(d, c(keyType, 'text'))
+        d.exec(`INSERT INTO p (id, code) VALUES ${parents}; INSERT INTO kid (id, pid) VALUES ${kids}`)
+        const before = rows(d, `SELECT id, typeof(pid) || ':' || hex(pid) AS pid FROM kid ORDER BY id`)
+        try { apply(d, c(keyType, 'integer'), c(keyType, 'text')) } catch (e: any) { expect(String(e.message)).toMatch(/re-key: kid\.pid still matches a key of p - the migration stopped before deleting anything/) }
+        expect(rows(d, `SELECT id, typeof(pid) || ':' || hex(pid) AS pid FROM kid ORDER BY id`)).toEqual(before)
+    })
+})

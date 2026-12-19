@@ -402,7 +402,7 @@ function rekeyPlan(table: TableData, lastTable: TableData, liveOthers: TableData
         const oldName = Object.keys(renamedFieldNames).find(k => renamedFieldNames[k] === name) ?? name
         return {
             name, integerPrimaryKey: intPk(lastTable.fields.find(f => f.name === oldName)),
-            children: involved.filter(r => r.target === name).map(r => ({table: r.child.name, column: r.column})),
+            children: involved.filter(r => r.target === name).map(r => ({table: r.child.name, column: r.column, onDelete: r.onDelete})),
         }
     })
     const detachRefs = involved.filter(r => r.onUpdate)

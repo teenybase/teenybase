@@ -187,7 +187,7 @@ export function createTableQuery(data: TableData, _rnd?: string, tempTableName?:
  */
 export interface RekeyPlan {
     preDrop: string[]
-    keys: {name: string, integerPrimaryKey: boolean, children: {table: string, column: string}[]}[]
+    keys: {name: string, integerPrimaryKey: boolean, children: {table: string, column: string, onDelete?: string}[]}[]
     detach: {table: string, columns: string[], blobTargets: boolean[], rowid: string, triggersDrop: string[], triggersCreate: string[]}[]
 }
 
@@ -256,6 +256,16 @@ export function migrateTableQuery(table: TableData, existingFields: string, keep
             `UPDATE ${x} SET ${sets.join(', ')};`,
             'PRAGMA ignore_check_constraints=OFF;',
             ...(intKeys.length ? [`DROP TABLE ${minName};`] : []),
+            // The safety net: if a reference with an ON DELETE action still matches a key (a column can hold values of any
+            // type, so a stand-in can't be ruled out for every value), the drop below would run that action. Stop here
+            // instead, before anything is deleted: the migration fails and rolls back.
+            ...rekey.keys.flatMap(k => k.children.filter(c => c.onDelete).map(c => {
+                const message = `re-key: ${c.table}.${c.column} still matches a key of ${x} - the migration stopped before deleting anything`
+                return `DROP TABLE IF EXISTS _teeny_rekey_check;\n` +
+                    `CREATE TABLE _teeny_rekey_check (v INTEGER CONSTRAINT "${message}" CHECK (v = 0));\n` +
+                    `INSERT INTO _teeny_rekey_check SELECT 1 FROM ${c.table} WHERE EXISTS (SELECT 1 FROM ${x} WHERE ${x}.${k.name} = ${c.table}.${c.column}) LIMIT 1;\n` +
+                    `DROP TABLE _teeny_rekey_check;`
+            })),
         ].join('\n')
         rekeyAfter = rekey.detach.flatMap((d, i) => [
             // a correlated subquery, not UPDATE ... FROM with an alias that a table could be named

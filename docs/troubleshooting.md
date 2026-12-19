@@ -40,6 +40,8 @@ Error messages and fixes for the teenybase CLI, local development, deploys to Cl
 
 **`… <table> has columns named rowid, oid and _rowid_, so its rows can't be told apart`** — the rebuild needs one of SQLite's names for the row id, and that table uses all three as column names. Rename one of them first.
 
+**`CHECK constraint failed: re-key: <table>.<col> still matches a key of <table> - the migration stopped before deleting anything`** — a safety check in a table rebuild: after the referenced keys were moved aside, a referencing value still matched one, so dropping the old table would have run its `onDelete` action. This only happens with unusual stored values (BLOB bytes or bytes starting with 0xFF in a key, written through raw SQL). Nothing was changed. Fix those values, or remove the `onDelete` action for one deploy, make the change, then put it back.
+
 **`Field <table>:<col> - Field cannot be dropped - trigger <name> still uses it`** (or `an index still uses it`) — the column is removed but a trigger or index in the config still names it. Change or remove the trigger or index in the same change.
 
 **`no such column: <name>` while a migration renames a column and adds another whose `check` names it** (teenybase 0.1.5 and earlier) — the added column was created before the rename. From 0.1.6 such a column is created by a table rebuild after the renames. On an older version, add the `check` in a second deploy after the rename.
