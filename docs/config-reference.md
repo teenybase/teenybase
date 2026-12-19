@@ -103,6 +103,7 @@ export default {
 | Property | Type | Required | Default | Description |
 |----------|------|----------|---------|-------------|
 | `name` | `string` | Yes | — | Table name. Used in API routes: `/api/v1/table/{name}/`. Must be a valid SQL identifier. |
+| `lastName` | `string` | No | — | Set for one deploy to **rename** the table: the table's name before this change. The rows, and references from other tables, follow. Set `r2Base` to the old name too, so file fields keep their stored files. Remove `lastName` after the deploy. Without it, a renamed table is a drop (its rows are deleted) plus a new empty table; `teeny generate` points out a likely rename. |
 | `fields` | `TableFieldData[]` | Yes | — | Column definitions. See [Field Definition](#field-definition-tablefielddata). |
 | `autoSetUid` | `boolean` | No | `false` | Auto-generate a unique ID for the `record_uid` field on insert. Requires a field with `usage: 'record_uid'` and `type: 'text'`. |
 | `extensions` | `TableExtensionData[]` | No | `[]` | Extensions to enable: `auth`, `rules`, `crud`. CRUD is auto-included. Every table needs a `rules` extension or `public: true`, see [Access Control Defaults](#access-control-defaults). |
@@ -156,6 +157,7 @@ export default {
 | Property | Type | Required | Default | Description |
 |----------|------|----------|---------|-------------|
 | `name` | `string` | Yes | — | Column name. Must start with a letter or underscore; alphanumeric + underscores only. |
+| `lastName` | `string` | No | — | Set for one deploy to **rename** the column: its name before this change. The values, indexes, references and full-text search follow. Remove `lastName` after the deploy. Without it, a renamed column is a drop (its data is deleted) plus a new empty column; `teeny generate` points out a likely rename. Swapping two names works (`{name: 'b', lastName: 'a'}`, `{name: 'a', lastName: 'b'}`). |
 | `type` | `string` | Yes | — | Teenybase field type. Controls API-level behavior. See [Field Types](#field-types). |
 | `sqlType` | `string` | Yes | — | SQLite column type. Controls storage. See [SQL Types](#sql-types). |
 | `primary` | `boolean` | No | `false` | PRIMARY KEY constraint. |
