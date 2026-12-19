@@ -74,6 +74,12 @@ export function generateMigrations(nextConfig: DatabaseSettings, lastConfig: Par
     ].filter(m => m.sql.trim().length)
 
     const extraLogs = [] as string[]
+    // a table dropped while another with the same fields is created is often a rename without `lastName`
+    for (const dropped of changes.drop) {
+        const sig = (t: TableData) => t.fields.map(f => `${f.name}:${f.sqlType}`).sort().join(',')
+        const lookalike = changes.create.find(c => sig(c) === sig(dropped))
+        if (lookalike) extraLogs.push(`⚠ Table ${dropped.name} is dropped with its rows, and ${lookalike.name} is created with the same fields. If ${lookalike.name} is ${dropped.name} renamed, set lastName: '${dropped.name}' (and r2Base) on it to keep the rows.`)
+    }
 
     // remove lastName from tables and fields. this is required so that it doesn't interfere from next time.
     for (const table of config.tables) {

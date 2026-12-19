@@ -72,3 +72,18 @@ it('swapping two column names keeps both values', () => {
     apply(d, S([T('t', [txt('b', {lastName: 'a'}), txt('a', {lastName: 'b'})])]), s0)
     expect(rows(d, `SELECT id, a, b FROM t`)).toEqual([{id: 'x', a: 'B', b: 'A'}])
 })
+
+describe('a likely rename without lastName is pointed out', () => {
+    const logs = (next: DatabaseSettings, last: DatabaseSettings) => {
+        const r = generateMigrations(clone(next), clone(last)) as any
+        return [...r.migrations.flatMap((m: any) => m.logs ?? []), ...(r.extraLogs ?? [])].join('\n')
+    }
+    it('a column dropped while one of the same type is added', () => {
+        expect(logs(S([T('items', [txt('name')])]), S([T('items', [txt('title')])]))).toMatch(/items\.title is dropped with its data, and items\.name is added with the same type\. If name is title renamed, set lastName: 'title' on it/)
+        // a real rename gives no such hint
+        expect(logs(S([T('items', [txt('name', {lastName: 'title'})])]), S([T('items', [txt('title')])]))).not.toMatch(/dropped with its data/)
+    })
+    it('a table dropped while one with the same fields is created', () => {
+        expect(logs(S([T('posts', [txt('title')])]), S([T('notes', [txt('title')])]))).toMatch(/Table notes is dropped with its rows, and posts is created with the same fields/)
+    })
+})

@@ -71,6 +71,9 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
                 ADD COLUMN ${createFieldQuery({...field, name: field.name})};`,
         ])
         logs.push(`⚠ Field Dropped - ${tableName}.${field.name}`)
+        // a column dropped while another of the same type is added is often a rename without `lastName`: its data goes
+        const lookalike = changes.create.find(c => c.sqlType === field.sqlType && c.type === field.type)
+        if (lookalike) logs.push(`⚠ ${tableName}.${field.name} is dropped with its data, and ${tableName}.${lookalike.name} is added with the same type. If ${lookalike.name} is ${field.name} renamed, set lastName: '${field.name}' on it to keep the data.`)
     }
 
 

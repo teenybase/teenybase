@@ -6,6 +6,7 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Changed
 
+- A migration that drops a column while adding another of the same type in the same table (or drops a table while creating one with the same fields) now says so in its log, with the fix: if it is a rename, set `lastName` to keep the data. Renaming without `lastName` drops the old column and its data.
 - A schema change that rebuilds a table (a column's type, a constraint, a default) now works when other tables reference it with `onDelete: 'CASCADE'`, `'SET NULL'` or `'SET DEFAULT'`, in one deploy, keeping every referencing row. 0.1.6 refused it (three deploys were needed). Before the old table is dropped, the referenced keys are moved to values nothing references, so the drop runs no action; the rows go back with their keys, and a reference that is really broken still fails the migration. Referencing columns with an `onUpdate` action are set aside and put back, without firing their table's triggers. Still refused, with a message: a referencing table or field renamed in the same deploy, and a referencing column with `onUpdate` that another table references in turn.
 
 ### Fixed
