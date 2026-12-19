@@ -178,7 +178,7 @@ export function createTableQuery(data: TableData, _rnd?: string, tempTableName?:
  * foreign keys off inside a migration, and deferring the checks doesn't stop the actions):
  * - `preDrop`: X's own triggers and full-text index are dropped first, so the re-key UPDATE fires nothing;
  * - `keys`: just before the drop, every column of X that such a reference points to gets a value no reference holds
- *   (text and other values: the same bytes as a BLOB, which never equals a TEXT or number; an INTEGER PRIMARY KEY:
+ *   (text and numbers: the same bytes as a BLOB, a BLOB: the same bytes as TEXT, which never equal; an INTEGER PRIMARY KEY:
  *   shifted below every existing key and referencing value), so the drop matches no referencing row. The rows go back
  *   with their original keys, and the deferred checks at commit still catch a really broken reference;
  * - `detach`: referencing columns with an ON UPDATE action would follow the re-key, so they get a value that matches
@@ -235,7 +235,8 @@ export function migrateTableQuery(table: TableData, existingFields: string, keep
         const minName = keptName + '_min'
         const sets = rekey.keys.map(k => k.integerPrimaryKey
             ? `${k.name} = (SELECT m FROM ${minName}) - 1 - (${k.name} - (SELECT lo FROM ${minName}))`
-            : `${k.name} = CAST(${k.name} AS BLOB)`)
+            // TEXT and numbers become a BLOB, a BLOB becomes TEXT: SQLite never treats a BLOB and a TEXT as equal
+            : `${k.name} = CASE WHEN typeof(${k.name}) = 'blob' THEN CAST(${k.name} AS TEXT) ELSE CAST(${k.name} AS BLOB) END`)
         rekeyBefore = [
             ...rekey.preDrop.map(s => s.trim().replace(/;?$/, ';')),
             // all new integer keys end up below every existing key and every value that references it, and are distinct

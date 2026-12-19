@@ -149,3 +149,16 @@ describe('re-key edge cases', () => {
         expect(sql).not.toMatch(/CAST\(id AS BLOB\)|unhex/)
     })
 })
+
+it('a BLOB key referenced with ON DELETE CASCADE keeps its children (a BLOB is re-keyed as TEXT)', () => {
+    const c = (codeType: 'text' | 'integer') => S([
+        {name: 'files', fields: [{name: 'id', type: 'blob', sqlType: 'blob', primary: true, notNull: true}, {...text('code'), type: codeType === 'text' ? 'text' : 'integer', sqlType: codeType}], extensions: [{name: 'rules'}]},
+        {name: 'parts', fields: [textId, {name: 'fid', type: 'blob', sqlType: 'blob', foreignKey: {table: 'files', column: 'id', onDelete: 'CASCADE'}}], extensions: [{name: 'rules'}]},
+    ])
+    const d = new DatabaseSync(':memory:')
+    apply(d, c('text'))
+    d.exec(`INSERT INTO files (id, code) VALUES (x'0102', '1'), (x'0304', '2'); INSERT INTO parts (id, fid) VALUES ('a', x'0102'), ('b', x'0304')`)
+    apply(d, c('integer'), c('text'))
+    expect(rows(d, `SELECT id, hex(fid) AS fid FROM parts ORDER BY id`)).toEqual([{id: 'a', fid: '0102'}, {id: 'b', fid: '0304'}])
+    expect(rows(d, `SELECT hex(id) AS id, typeof(id) AS t FROM files ORDER BY id`)).toEqual([{id: '0102', t: 'blob'}, {id: '0304', t: 'blob'}])
+})
