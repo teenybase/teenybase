@@ -188,7 +188,7 @@ export function createTableQuery(data: TableData, _rnd?: string, tempTableName?:
 export interface RekeyPlan {
     preDrop: string[]
     keys: {name: string, integerPrimaryKey: boolean, children: {table: string, column: string}[]}[]
-    detach: {table: string, columns: string[], rowid: string, triggersDrop: string[], triggersCreate: string[]}[]
+    detach: {table: string, columns: string[], blobTargets: boolean[], rowid: string, triggersDrop: string[], triggersCreate: string[]}[]
 }
 
 export function migrateTableQuery(table: TableData, existingFields: string, keepSequence = false, rekey?: RekeyPlan, selectFields = existingFields) {
@@ -235,19 +235,24 @@ export function migrateTableQuery(table: TableData, existingFields: string, keep
         const minName = keptName + '_min'
         const sets = rekey.keys.map(k => k.integerPrimaryKey
             ? `${k.name} = (SELECT m FROM ${minName}) - 1 - (${k.name} - (SELECT lo FROM ${minName}))`
-            // TEXT and numbers become a BLOB, a BLOB becomes TEXT: SQLite never treats a BLOB and a TEXT as equal
-            : `${k.name} = CASE WHEN typeof(${k.name}) = 'blob' THEN CAST(${k.name} AS TEXT) ELSE CAST(${k.name} AS BLOB) END`)
+            // TEXT and numbers become a BLOB (a REAL through its exact 17-digit text, so distinct values stay distinct), a
+            // BLOB becomes TEXT: SQLite never treats a BLOB and a TEXT as equal
+            : `${k.name} = CASE typeof(${k.name}) WHEN 'blob' THEN CAST(${k.name} AS TEXT) WHEN 'real' THEN CAST(printf('%!.17g', ${k.name}) AS BLOB) ELSE CAST(${k.name} AS BLOB) END`)
         rekeyBefore = [
             ...rekey.preDrop.map(s => s.trim().replace(/;?$/, ';')),
             // all new integer keys end up below every existing key and every value that references it, and are distinct
             ...intKeys.map(k => `CREATE TABLE ${minName} AS SELECT (SELECT min(v) FROM (${[`SELECT min(${k.name}) AS v FROM ${x}`, ...k.children.map(c => `SELECT min(${c.column}) FROM ${c.table}`)].join(' UNION ALL ')})) AS m, (SELECT min(${k.name}) FROM ${x}) AS lo;`),
             ...rekey.detach.flatMap((d, i) => [
-                // positional names only (rid, v0, v1...): a user column named like an alias would otherwise be shadowed
-                `CREATE TABLE ${detachKept(i)} AS SELECT ${d.rowid} AS rid, ${d.columns.map((c, j) => `${c} AS v${j}`).join(', ')} FROM ${d.table};`,
+                // positional names only (rid, v0, v1...): a user column named like an alias would otherwise be shadowed; rid is
+                // the copy's INTEGER PRIMARY KEY, so putting each row back is a lookup, not a scan
+                `CREATE TABLE ${detachKept(i)} (rid INTEGER PRIMARY KEY, ${d.columns.map((_, j) => `v${j}`).join(', ')});`,
+                `INSERT INTO ${detachKept(i)} SELECT ${d.rowid}, ${d.columns.join(', ')} FROM ${d.table};`,
                 ...d.triggersDrop.map(s => s.trim().replace(/;?$/, ';')),
             ]),
             'PRAGMA ignore_check_constraints=ON;',
-            ...rekey.detach.map(d => `UPDATE ${d.table} SET ${d.columns.map(c => `${c} = CASE WHEN ${c} IS NULL THEN NULL ELSE unhex('FF' || hex(${c})) END`).join(', ')};`),
+            // a value no key can equal: 0xFF + the bytes (no TEXT key starts with 0xFF, and a BLOB stays a BLOB in any column);
+            // for a BLOB key, whose values may start with 0xFF, a REAL from the row id (unique per row) instead
+            ...rekey.detach.map(d => `UPDATE ${d.table} SET ${d.columns.map((c, j) => `${c} = CASE WHEN ${c} IS NULL THEN NULL ELSE ${d.blobTargets[j] ? `-(${d.rowid}) - 0.5` : `unhex('FF' || hex(${c}))`} END`).join(', ')};`),
             `UPDATE ${x} SET ${sets.join(', ')};`,
             'PRAGMA ignore_check_constraints=OFF;',
             ...(intKeys.length ? [`DROP TABLE ${minName};`] : []),

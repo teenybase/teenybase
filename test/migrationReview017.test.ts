@@ -114,3 +114,55 @@ it('an INTEGER PRIMARY KEY parent changing to text is re-keyed on its old type; 
     const c = (t: 'text' | 'integer') => S([{name: 'p', fields: [intId, num('code', t)], extensions: [{name: 'rules'}]}, profile])
     expect(() => generateMigrations(clone(c('integer')), clone(c('text')))).toThrow(/profile\.id \(ON UPDATE CASCADE\) is that table's INTEGER PRIMARY KEY/)
 })
+
+describe('Codex review of 0.1.7', () => {
+    const keyed = (keyType: string, codeType: 'text' | 'integer', kid: any, extra: any = {}) => S([
+        {name: 'p', fields: [{name: 'id', type: keyType === 'blob' ? 'blob' : keyType === 'real' ? 'number' : 'text', sqlType: keyType, primary: true, notNull: true}, num('code', codeType), ...(extra.pFields ?? [])], extensions: [{name: 'rules'}], ...(extra.p ?? {})},
+        {name: 'kid', fields: [id, kid], extensions: [{name: 'rules'}]},
+    ])
+    it('BLOB keys where one key is another with 0xFF in front: set-aside children are not deleted', () => {
+        const kid = {name: 'pid', type: 'blob', sqlType: 'blob', foreignKey: {table: 'p', column: 'id', onDelete: 'CASCADE', onUpdate: 'CASCADE'}}
+        const d = new DatabaseSync(':memory:')
+        apply(d, keyed('blob', 'text', kid))
+        d.exec(`INSERT INTO p (id, code) VALUES (x'01', '1'), (x'FF01', '2'); INSERT INTO kid (id, pid) VALUES ('a', x'01'), ('b', x'FF01')`)
+        apply(d, keyed('blob', 'integer', kid), keyed('blob', 'text', kid))
+        expect(rows(d, `SELECT id, hex(pid) AS pid FROM kid ORDER BY id`)).toEqual([{id: 'a', pid: '01'}, {id: 'b', pid: 'FF01'}])
+    })
+    it('REAL keys that differ only in the last bit stay distinct', () => {
+        const kid = {name: 'pid', type: 'number', sqlType: 'real', foreignKey: {table: 'p', column: 'id', onDelete: 'CASCADE'}}
+        const d = new DatabaseSync(':memory:')
+        apply(d, keyed('real', 'text', kid))
+        d.exec(`INSERT INTO p (id, code) VALUES (1.0, '1'), (1.0000000000000002, '2'); INSERT INTO kid (id, pid) VALUES ('a', 1.0), ('b', 1.0000000000000002)`)
+        apply(d, keyed('real', 'integer', kid), keyed('real', 'text', kid))
+        expect(rows(d, `SELECT id, printf('%!.17g', pid) AS pid FROM kid ORDER BY id`)).toEqual([{id: 'a', pid: '1.0'}, {id: 'b', pid: '1.0000000000000002'}])
+    })
+    it('a key unique only through an index, while another column is renamed in the same rebuild', () => {
+        const mk = (codeType: 'text' | 'integer', renamed: boolean) => S([
+            {name: 'p', fields: [id, txt('code'), renamed ? txt('label', {lastName: 'name'}) : txt('name'), num('size', codeType)], indexes: [{fields: 'code', unique: true}], extensions: [{name: 'rules'}]},
+            {name: 'kid', fields: [id, {...ref('pc', 'p', {onDelete: 'CASCADE'}), foreignKey: {table: 'p', column: 'code', onDelete: 'CASCADE'}}], extensions: [{name: 'rules'}]},
+        ])
+        const d = new DatabaseSync(':memory:')
+        apply(d, mk('text', false))
+        d.exec(`INSERT INTO p (id, code, name, size) VALUES ('p1', 'A', 'n', '1'); INSERT INTO kid (id, pc) VALUES ('k1', 'A')`)
+        apply(d, mk('integer', true), mk('text', false))
+        expect(rows(d, `SELECT id, pc FROM kid`)).toEqual([{id: 'k1', pc: 'A'}])
+        expect(rows(d, `SELECT id, label, size FROM p`)).toEqual([{id: 'p1', label: 'n', size: 1}])
+    })
+    it('dropping a column named like an index word (desc) is allowed when no index uses that column', () => {
+        const d = new DatabaseSync(':memory:')
+        const s0 = S([T('items', [txt('title'), txt('desc')], {indexes: [{fields: 'title DESC'}]})]); apply(d, s0)
+        apply(d, S([T('items', [txt('title')], {indexes: [{fields: 'title DESC'}]})]), s0)
+        expect(rows(d, `SELECT name FROM pragma_table_info('items')`).map(r => r.name)).toEqual(['id', 'title'])
+    })
+    it('setting aside a large referencing table is fast (rows are put back by key, not by scanning)', () => {
+        const kid = ref('pid', 'p', {onDelete: 'CASCADE', onUpdate: 'CASCADE'})
+        const d = new DatabaseSync(':memory:')
+        apply(d, keyed('text', 'text', kid))
+        d.exec(`INSERT INTO p (id, code) VALUES ('p1', '1')`)
+        d.exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000) INSERT INTO kid (id, pid) SELECT 'k' || i, 'p1' FROM n`)
+        const t = Date.now()
+        apply(d, keyed('text', 'integer', kid), keyed('text', 'text', kid))
+        expect(Date.now() - t).toBeLessThan(1000) // ~30 ms; scanning the copy for each row took ~2 s
+        expect(rows(d, `SELECT count(*) AS n FROM kid WHERE pid = 'p1'`)).toEqual([{n: 20000}])
+    })
+})

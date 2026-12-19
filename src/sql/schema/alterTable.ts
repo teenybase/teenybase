@@ -59,7 +59,8 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
         if (table.fields.some(f => f.name === field.name)) continue
         const trig = (table.triggers ?? []).find(t => triggerUses(t, field.name))
         if (trig) throw new Error(`Field ${tableName}:${field.name} - Field cannot be dropped - trigger ${trig.name} still uses it (change or remove the trigger in the same change)`)
-        const idx = (table.indexes ?? []).find(i => namesColumn(createIndexQuery(table, i), field.name))
+        // an index's own words (ASC, DESC, COLLATE x) aren't columns
+        const idx = (table.indexes ?? []).find(i => namesColumn(createIndexQuery(table, i).replace(/\s+COLLATE\s+\w+/gi, '').replace(/\s+(ASC|DESC)\b/gi, ''), field.name))
         if (idx) throw new Error(`Field ${tableName}:${field.name} - Field cannot be dropped - an index still uses it (change or remove the index in the same change)`)
     }
 
@@ -293,7 +294,8 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
     }
 
     // if clear, then drop all
-    let dropIndexes_ = clearIndexes ? lastTable.indexes : changes.indexes.drop
+    // a rebuild drops the table and with it its indexes (and the re-key needs a unique index a reference depends on)
+    let dropIndexes_ = needsTableChange ? [] : clearIndexes ? lastTable.indexes : changes.indexes.drop
     let dropTriggers_ = clearTriggers ? lastTable.triggers : changes.triggers.drop
     // if clear, then create all
     // no need to create anything if we are recreating the table
@@ -411,14 +413,20 @@ function rekeyPlan(table: TableData, lastTable: TableData, liveOthers: TableData
         if (intPk(r.child.fields.find(f => f.name === r.column))) refuse(`${r.child.name}.${r.column} (ON UPDATE ${r.onUpdate}) is that table's INTEGER PRIMARY KEY, which can't be set aside`)
     }
     const detachTables = [...new Set(detachRefs.map(r => r.child))]
-    const detach = detachTables.map(child => ({
-        table: child.name,
-        // a column may be named rowid (teenybase allows it): use a name for the row id that the table doesn't take
-        rowid: ['rowid', 'oid', '_rowid_'].find(n => !child.fields.some(f => f.name.toLowerCase() === n)) ?? refuse(`${child.name} has columns named rowid, oid and _rowid_, so its rows can't be told apart`, 'Rename one of those columns first.'),
-        columns: [...new Set(detachRefs.filter(r => r.child === child).map(r => r.column))],
-        triggersDrop: (child.triggers ?? []).map(t => dropTriggerQuery(child, t)),
-        triggersCreate: (child.triggers ?? []).map(t => createTriggerQuery(child, t)),
-    }))
+    // the column a reference points to, as it is in the old table (where the re-key runs)
+    const oldKeyField = (target: string) => lastTable.fields.find(f => f.name === (Object.keys(renamedFieldNames).find(k => renamedFieldNames[k] === target) ?? target))
+    const detach = detachTables.map(child => {
+        const columns = [...new Set(detachRefs.filter(r => r.child === child).map(r => r.column))]
+        return {
+            table: child.name,
+            // a column may be named rowid (teenybase allows it): use a name for the row id that the table doesn't take
+            rowid: ['rowid', 'oid', '_rowid_'].find(n => !child.fields.some(f => f.name.toLowerCase() === n)) ?? refuse(`${child.name} has columns named rowid, oid and _rowid_, so its rows can't be told apart`, 'Rename one of those columns first.'),
+            columns,
+            blobTargets: columns.map(c => /blob/i.test(String(oldKeyField(detachRefs.find(r => r.child === child && r.column === c)!.target)?.sqlType ?? ''))),
+            triggersDrop: (child.triggers ?? []).map(t => dropTriggerQuery(child, t)),
+            triggersCreate: (child.triggers ?? []).map(t => createTriggerQuery(child, t)),
+        }
+    })
     const lastFts = createFts5Query(lastTable)
     return {
         preDrop: [...(lastTable.triggers ?? []).map(t => dropTriggerQuery(lastTable, t)), ...(lastFts ? [lastFts.sqlRevert] : [])],
