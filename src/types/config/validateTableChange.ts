@@ -114,7 +114,10 @@ export function validateTableChange(nextTable: TableData | undefined, lastTable:
     // a next field renamed from another column that exists (`b` with lastName `a`) belongs to that column, not to the old
     // column whose name it takes: otherwise dropping `b` and renaming `a` to `b` in one change loses the drop
     const lastNames = new Set((lastTable?.fields || []).map(f => f.name))
-    const renamedFromExisting = (f: TableFieldData) => !!f.lastName && f.lastName !== f.name && lastNames.has(f.lastName)
+    // ...but only when that column is really gone: a next field still named like the lastName (and not renamed itself)
+    // means the lastName is a leftover from an earlier deploy, and is ignored as before
+    const keptNames = new Set(nextTable.fields.filter(f => !f.lastName || f.lastName === f.name).map(f => f.name))
+    const renamedFromExisting = (f: TableFieldData) => !!f.lastName && f.lastName !== f.name && lastNames.has(f.lastName) && !keptNames.has(f.lastName)
     for (const field of lastTable?.fields || []) {
         let nextField = nextTable.fields.filter(f => f.lastName === field.name || (f.name === field.name && !renamedFromExisting(f)))
         if (nextField.length > 1) {

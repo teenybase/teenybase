@@ -40,8 +40,6 @@ export function generateMigrations(nextConfig: DatabaseSettings, lastConfig: Par
     if (!changes) return {migrations: [], config: config, changes: null}
     const name = (op: string, table: TableData) => `${String(index++).padStart(5, '0')}_${op}_table_${table.name}.sql`
     const others = (table: TableData) => config.tables.filter((t) => t.name !== table.name)
-    // the other tables as the database has them before this migration (for checks that depend on what is live)
-    const lastOthers = (table: TableData) => ((lastConfig?.tables ?? []) as TableData[]).filter((t) => t.name !== table.name)
     // A dropped table may still be referenced in the database by a field that this deploy removes or changes. Dropping
     // the table first would run that reference's ON DELETE action (deleting or emptying the rows) or fail the foreign
     // key check, so every table is changed first and the tables are dropped last (validation already refuses a config
@@ -52,15 +50,35 @@ export function generateMigrations(nextConfig: DatabaseSettings, lastConfig: Par
     // referencing-first, so no drop runs into a reference that is about to go too.
     const alters = orderByReferences(changes.alter, (a, b) => {
         const [next, last] = a, [bNext, bLast] = b
-        if (next.fields.some(f => f.foreignKey?.table === bNext.name)) return 'after'
-        const dropsRef = last.fields.some(f => f.foreignKey?.table === bLast.name) && !next.fields.some(f => f.foreignKey?.table === bNext.name)
-        return dropsRef ? 'before' : undefined
+        const bRenamed = Object.fromEntries(bNext.fields.filter(f => f.lastName && f.lastName !== f.name).map(f => [f.lastName!, f.name]))
+        const bNew = (col: string) => bNext.name !== bLast.name || !!bNext.fields.find(f => f.name === col && f.lastName && f.lastName !== col) || !bLast.fields.some(f => f.name === col)
+        const nextRefs = next.fields.filter(f => f.foreignKey?.table === bNext.name).map(f => f.foreignKey!.column)
+        const lastRefs = last.fields.filter(f => f.foreignKey?.table === bLast.name).map(f => bRenamed[f.foreignKey!.column] ?? f.foreignKey!.column)
+        // a needs something b creates in this deploy (b renamed, or the referenced column renamed or added): b first
+        if (nextRefs.some(bNew)) return 'after'
+        // a stops referencing one of b's columns: a first, so the reference is gone before b drops or changes it
+        if (lastRefs.some(c => !nextRefs.includes(c))) return 'before'
+        return undefined
     })
     const drops = orderByReferences(changes.drop, (a, b) => a.fields.some(f => f.foreignKey?.table === b.name) ? 'before' : undefined)
-    const alter = (item: typeof changes.alter[number]) => ({
-        name: name('alter', item[0]),
-        ...alterTable(item, others(item[0]), lastOthers(item[1]))
+    // The other tables as the database has them when a table's migration runs: changed earlier in this deploy = new
+    // version, not yet (or dropped at the end) = old version; tables created in this deploy are empty and left out.
+    const done = new Set<string>()
+    const alteredNames = new Set(changes.alter.map(a => a[0].name)), createdNames = new Set(changes.create.map(c => c.name))
+    const oldVersions = new Set<TableData>([...changes.alter.map(([, l]) => l), ...changes.drop])
+    const liveOthers = (self: TableData) => ({
+        tables: [
+            ...changes.alter.filter(([n]) => n.name !== self.name).map(([n, l]) => done.has(n.name) ? n : l),
+            ...config.tables.filter(t => t.name !== self.name && !alteredNames.has(t.name) && !createdNames.has(t.name)),
+            ...changes.drop,
+        ],
+        old: oldVersions,
     })
+    const alter = (item: typeof changes.alter[number]) => {
+        const res = {name: name('alter', item[0]), ...alterTable(item, others(item[0]), liveOthers(item[0]))}
+        done.add(item[0].name)
+        return res
+    }
     const migrations = [
         ...changes.create.map(item => ({
             name: name('create', item),

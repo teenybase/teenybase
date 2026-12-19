@@ -188,7 +188,7 @@ export function createTableQuery(data: TableData, _rnd?: string, tempTableName?:
 export interface RekeyPlan {
     preDrop: string[]
     keys: {name: string, integerPrimaryKey: boolean, children: {table: string, column: string}[]}[]
-    detach: {table: string, column: string, triggersDrop: string[], triggersCreate: string[]}[]
+    detach: {table: string, columns: string[], triggersDrop: string[], triggersCreate: string[]}[]
 }
 
 export function migrateTableQuery(table: TableData, existingFields: string, keepSequence = false, rekey?: RekeyPlan, selectFields = existingFields) {
@@ -241,17 +241,18 @@ export function migrateTableQuery(table: TableData, existingFields: string, keep
             // all new integer keys end up below every existing key and every value that references it, and are distinct
             ...intKeys.map(k => `CREATE TABLE ${minName} AS SELECT (SELECT min(v) FROM (${[`SELECT min(${k.name}) AS v FROM ${x}`, ...k.children.map(c => `SELECT min(${c.column}) FROM ${c.table}`)].join(' UNION ALL ')})) AS m, (SELECT min(${k.name}) FROM ${x}) AS lo;`),
             ...rekey.detach.flatMap((d, i) => [
-                `CREATE TABLE ${detachKept(i)} AS SELECT rowid AS r, ${d.column} AS v FROM ${d.table} WHERE ${d.column} IS NOT NULL;`,
+                `CREATE TABLE ${detachKept(i)} AS SELECT rowid AS r, ${d.columns.join(', ')} FROM ${d.table};`,
                 ...d.triggersDrop.map(s => s.trim().replace(/;?$/, ';')),
             ]),
             'PRAGMA ignore_check_constraints=ON;',
-            ...rekey.detach.map(d => `UPDATE ${d.table} SET ${d.column} = unhex('FF' || hex(${d.column})) WHERE ${d.column} IS NOT NULL;`),
+            ...rekey.detach.map(d => `UPDATE ${d.table} SET ${d.columns.map(c => `${c} = CASE WHEN ${c} IS NULL THEN NULL ELSE unhex('FF' || hex(${c})) END`).join(', ')};`),
             `UPDATE ${x} SET ${sets.join(', ')};`,
             'PRAGMA ignore_check_constraints=OFF;',
             ...(intKeys.length ? [`DROP TABLE ${minName};`] : []),
         ].join('\n')
         rekeyAfter = rekey.detach.flatMap((d, i) => [
-            `UPDATE ${d.table} SET ${d.column} = k.v FROM ${detachKept(i)} AS k WHERE ${d.table}.rowid = k.r;`,
+            // a correlated subquery, not UPDATE ... FROM with an alias that a table could be named
+            `UPDATE ${d.table} SET ${d.columns.map(c => `${c} = (SELECT ${detachKept(i)}.${c} FROM ${detachKept(i)} WHERE ${detachKept(i)}.r = ${d.table}.rowid)`).join(', ')} WHERE rowid IN (SELECT r FROM ${detachKept(i)});`,
             `DROP TABLE ${detachKept(i)};`,
             ...d.triggersCreate.map(s => s.trim().replace(/;?$/, ';')),
         ]).join('\n')

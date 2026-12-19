@@ -1,4 +1,5 @@
 import {AlterTable, TableData} from "../../types/table";
+import {TableFieldData} from "../../types/field";
 import {randomString} from "../../security/random";
 import {
     createFieldQuery, createFts5Query,
@@ -10,7 +11,7 @@ import {
 import {tableDataSchema} from '../../types/zod/tableDataSchema';
 import { zParseWithPath } from '../../utils/zod';
 
-export function alterTable([table, lastTable, changes]: AlterTable, others: TableData[], lastOthers?: TableData[]) {
+export function alterTable([table, lastTable, changes]: AlterTable, others: TableData[], live?: {tables: TableData[], old: Set<TableData>}) {
     table = zParseWithPath(tableDataSchema, table, ['table', table.name])
     let statements = [] as [string, string | undefined][]
     const tableName = table.name // todo columnify?
@@ -45,8 +46,18 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
     // A dropped column still named by a trigger or index in the next config: SQLite's DROP COLUMN refuses that, but a
     // rebuild would create the trigger anyway and every later write that fires it would fail. Refused the same way.
     const namesColumn = (sql: string, name: string) => new RegExp(`(^|[^\\w])${name.replace(/[^\w]/g, '\\$&')}(?!\\s*\\()([^\\w]|$)`, 'i').test(sql.replace(/'(?:[^']|'')*'/g, "''"))
+    // a trigger uses this table's column as new.col / old.col / table.col or in UPDATE OF (a bare name could be another
+    // table's column)
+    const triggerUses = (t: NonNullable<TableData['triggers']>[number], col: string) => {
+        const of = Array.isArray(t.updateOf) ? t.updateOf : t.updateOf ? [t.updateOf] : []
+        if (of.some(c => c.toLowerCase() === col.toLowerCase())) return true
+        const owners = [...new Set(['new', 'old', table.name, lastTable.name])].map(n => n.replace(/[^\w]/g, '\\$&')).join('|')
+        return new RegExp(`(^|[^\\w])(${owners})\\s*\\.\\s*${col.replace(/[^\w]/g, '\\$&')}([^\\w]|$)`, 'i').test(createTriggerQuery(table, t).replace(/'(?:[^']|'')*'/g, "''"))
+    }
     for (const field of changes.drop) {
-        const trig = (table.triggers ?? []).find(t => namesColumn(createTriggerQuery(table, t), field.name))
+        // the name may be taken by a renamed column (drop b, rename a to b): then the trigger or index is about that one
+        if (table.fields.some(f => f.name === field.name)) continue
+        const trig = (table.triggers ?? []).find(t => triggerUses(t, field.name))
         if (trig) throw new Error(`Field ${tableName}:${field.name} - Field cannot be dropped - trigger ${trig.name} still uses it (change or remove the trigger in the same change)`)
         const idx = (table.indexes ?? []).find(i => namesColumn(createIndexQuery(table, i), field.name))
         if (idx) throw new Error(`Field ${tableName}:${field.name} - Field cannot be dropped - an index still uses it (change or remove the index in the same change)`)
@@ -218,6 +229,12 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
     // rename-to-temp statements), or discard them and let the rebuild create those columns.
     if (needsTableChange) {
         for (const tempName of createdTempNames) delete toRename[tempName]
+        // a dropped column whose name a renamed column takes (drop b, rename a to b) is still there before the rebuild:
+        // move it out of the way so the rename can happen (the rebuild then leaves it out)
+        const takenNames = new Set(Object.values(toRename))
+        statements.splice(dropInsertAt, 0, ...changes.drop.filter(f => takenNames.has(f.name)).map(f => [
+            `ALTER TABLE ${tableName} RENAME COLUMN ${f.name} TO ${f.name}_dropped_${randomString(5)};`, undefined,
+        ] as [string, string | undefined]))
     } else {
         statements.splice(createInsertAt, 0, ...createStatements)
         // drops first, as before (no point in dropping when the table is recreated without those columns anyway)
@@ -238,7 +255,7 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
     // todo add to logs for triggers
 
     if (needsTableChange) {
-        const rekey = rekeyPlan(table, lastTable, others, lastOthers ?? [], renamedFieldNames)
+        const rekey = rekeyPlan(table, lastTable, live?.tables ?? others, live?.old ?? new Set(), renamedFieldNames)
         // the old full-text index goes first: the rebuild only drops the next config's, so a renamed table, removed
         // full-text search or a dropped indexed column would leave the old one (and triggers naming old columns) behind
         if (!rekey) {
@@ -354,55 +371,52 @@ export function jsonGuardMessages(sql: string): string[] {
 
 /**
  * The re-key a rebuild of `table` needs (see RekeyPlan), or undefined when no reference to it has an ON DELETE action
- * that the drop would run (then the plain rebuild is already safe). References are taken from the database as it is
- * during this migration (the previous config) and from the next config (an action added in this deploy may already be
- * live when this table is rebuilt); a table new in this deploy is empty and doesn't count.
- * Refused, because the names at that moment can't be known or the re-key can't be made safe: a referencing table or
- * field that is renamed in the same deploy, a referenced column that the rebuild drops, and a referencing column with
- * an ON UPDATE action that other tables reference in turn.
+ * that the drop would run (then the plain rebuild is already safe). `liveOthers` are the other tables as they are when
+ * this table's migration runs (a table changed earlier in this deploy in its new version, the rest in their old one;
+ * new tables are empty and left out), so their names, columns and triggers are the ones in the database at that moment.
+ * Refused: a referenced column that the rebuild drops, and a referencing column with an ON UPDATE action that another
+ * table references in turn (setting it aside would run that table's actions).
  */
-function rekeyPlan(table: TableData, lastTable: TableData, others: TableData[], lastOthers: TableData[], renamedFieldNames: Record<string, string>): RekeyPlan | undefined {
+function rekeyPlan(table: TableData, lastTable: TableData, liveOthers: TableData[], oldVersions: Set<TableData>, renamedFieldNames: Record<string, string>): RekeyPlan | undefined {
     const action = (a?: string) => { const x = a?.toUpperCase(); return x && x !== 'NO ACTION' && x !== 'RESTRICT' ? x : undefined }
-    type Ref = {table: string, column: string, target: string, onDelete?: string, onUpdate?: string, renamed: boolean}
-    const refs = new Map<string, Ref>()
-    const add = (r: Ref) => {
-        const k = r.table + '.' + r.column, old = refs.get(k)
-        refs.set(k, old ? {...old, onDelete: old.onDelete ?? r.onDelete, onUpdate: old.onUpdate ?? r.onUpdate, renamed: old.renamed || r.renamed} : r)
+    // by then this table has its new name, and its renamed columns their new names
+    const pointsHere = (fkTable?: string) => fkTable === table.name || fkTable === lastTable.name
+    type Ref = {child: TableData, column: string, target: string, onDelete?: string, onUpdate?: string}
+    const refs: Ref[] = []
+    for (const o of liveOthers) for (const f of o.fields) if (f.foreignKey && pointsHere(f.foreignKey.table)) {
+        // a table still in its old version names this table's old column (renamed by now); one already changed, the new
+        const target = oldVersions.has(o) ? (renamedFieldNames[f.foreignKey.column] ?? f.foreignKey.column) : f.foreignKey.column
+        refs.push({child: o, column: f.name, target, onDelete: action(f.foreignKey.onDelete), onUpdate: action(f.foreignKey.onUpdate)})
     }
-    for (const o of lastOthers) for (const f of o.fields) if (f.foreignKey?.table === lastTable.name)
-        add({table: o.name, column: f.name, target: renamedFieldNames[f.foreignKey.column] ?? f.foreignKey.column, onDelete: action(f.foreignKey.onDelete), onUpdate: action(f.foreignKey.onUpdate), renamed: false})
-    const existed = new Set(lastOthers.map(t => t.name))
-    for (const o of others) {
-        const oName = o.lastName ?? o.name
-        if (!existed.has(oName)) continue
-        for (const f of o.fields) if (f.foreignKey?.table === table.name)
-            add({table: oName, column: f.lastName ?? f.name, target: f.foreignKey.column, onDelete: action(f.foreignKey.onDelete), onUpdate: action(f.foreignKey.onUpdate), renamed: oName !== o.name || (!!f.lastName && f.lastName !== f.name)})
-    }
-    const all = [...refs.values()]
-    const keyNames = [...new Set(all.filter(r => r.onDelete).map(r => r.target))]
+    const keyNames = [...new Set(refs.filter(r => r.onDelete).map(r => r.target))]
     if (!keyNames.length) return undefined
     const refuse = (why: string) => { throw new Error(`Table ${table.name} - this change rebuilds the table (SQLite can't make it in place), and ${why}. Do it in two deploys.`) }
-    const involved = all.filter(r => keyNames.includes(r.target))
-    const renamed = involved.find(r => r.renamed)
-    if (renamed) refuse(`${renamed.table}.${renamed.column}, which references it, is renamed in the same deploy`)
+    const involved = refs.filter(r => keyNames.includes(r.target))
+    const intPk = (f?: TableFieldData) => !!f && !!f.primary && /^int/i.test(String(f.sqlType))
     const keys = keyNames.map(name => {
         const field = table.fields.find(f => f.name === name)
         if (!field) refuse(`the referenced column ${name} is removed by it`)
+        // the re-key runs on the old table, so what counts is the column as it is there (before a type change)
+        const oldName = Object.keys(renamedFieldNames).find(k => renamedFieldNames[k] === name) ?? name
         return {
-            name, integerPrimaryKey: !!field!.primary && /^int/i.test(String(field!.sqlType)),
-            children: involved.filter(r => r.target === name).map(r => ({table: r.table, column: r.column})),
+            name, integerPrimaryKey: intPk(lastTable.fields.find(f => f.name === oldName)),
+            children: involved.filter(r => r.target === name).map(r => ({table: r.child.name, column: r.column})),
         }
     })
-    const detach = involved.filter(r => r.onUpdate).map(r => {
-        const child = lastOthers.find(t => t.name === r.table)!
-        const grand = [...lastOthers, ...others].find(t => t.fields.some(f => f.foreignKey?.table === r.table && f.foreignKey?.column === r.column))
-        if (grand) refuse(`${r.table}.${r.column} (ON UPDATE ${r.onUpdate}) is itself referenced by ${grand.name}`)
-        return {
-            table: r.table, column: r.column,
-            triggersDrop: (child.triggers ?? []).map(t => dropTriggerQuery(child, t)),
-            triggersCreate: (child.triggers ?? []).map(t => createTriggerQuery(child, t)),
-        }
-    })
+    const detachRefs = involved.filter(r => r.onUpdate)
+    for (const r of detachRefs) {
+        const grand = liveOthers.find(t => t.fields.some(f => f.foreignKey?.table === r.child.name && f.foreignKey?.column === r.column))
+        if (grand) refuse(`${r.child.name}.${r.column} (ON UPDATE ${r.onUpdate}) is itself referenced by ${grand.name}`)
+        // an INTEGER PRIMARY KEY can't hold the set-aside value
+        if (intPk(r.child.fields.find(f => f.name === r.column))) refuse(`${r.child.name}.${r.column} (ON UPDATE ${r.onUpdate}) is that table's INTEGER PRIMARY KEY, which can't be set aside`)
+    }
+    const detachTables = [...new Set(detachRefs.map(r => r.child))]
+    const detach = detachTables.map(child => ({
+        table: child.name,
+        columns: [...new Set(detachRefs.filter(r => r.child === child).map(r => r.column))],
+        triggersDrop: (child.triggers ?? []).map(t => dropTriggerQuery(child, t)),
+        triggersCreate: (child.triggers ?? []).map(t => createTriggerQuery(child, t)),
+    }))
     const lastFts = createFts5Query(lastTable)
     return {
         preDrop: [...(lastTable.triggers ?? []).map(t => dropTriggerQuery(lastTable, t)), ...(lastFts ? [lastFts.sqlRevert] : [])],

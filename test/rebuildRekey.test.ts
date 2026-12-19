@@ -111,13 +111,26 @@ describe('re-key edge cases', () => {
         d.exec('ROLLBACK')
     })
 
-    it('refuses when a referencing table is renamed in the same deploy, or a detached column is itself referenced', () => {
-        const last = config('text', 'CASCADE')
-        const renamed = config('integer', 'CASCADE') as any
-        renamed.tables[1] = {...renamed.tables[1], name: 'children', lastName: 'kids', r2Base: 'kids'}
-        renamed.tables[2].fields[1].foreignKey.table = 'children'
-        renamed.tables[1].fields[2].foreignKey.table = 'children'
-        expect(() => generateMigrations(clone(renamed), clone(last))).toThrow(/kids\.pid, which references it, is renamed in the same deploy/)
+    for (const childFirst of [false, true]) it(`a referencing table renamed in the same deploy keeps its rows (${childFirst ? 'child' : 'parent'} listed first)`, () => {
+        for (const onUpdate of [undefined, 'CASCADE']) {
+            const last = config('text', 'CASCADE', onUpdate)
+            const renamed = config('integer', 'CASCADE', onUpdate) as any
+            renamed.tables[1] = {...renamed.tables[1], name: 'children', lastName: 'kids', r2Base: 'kids'}
+            renamed.tables[2].fields[1].foreignKey.table = 'children'
+            renamed.tables[1].fields[2].foreignKey.table = 'children'
+            if (childFirst) renamed.tables = [renamed.tables[1], renamed.tables[0], ...renamed.tables.slice(2)]
+            const d = new DatabaseSync(':memory:')
+            apply(d, last)
+            seed(d)
+            apply(d, renamed, last)
+            expect(rows(d, `SELECT id, pid, up FROM children ORDER BY id`)).toEqual([{id: 'k1', pid: 'p1', up: null}, {id: 'k2', pid: 'p1', up: 'k1'}, {id: 'k3', pid: 'p2', up: 'k2'}])
+            expect(rows(d, `SELECT id, kid FROM grand`)).toEqual([{id: 'g1', kid: 'k3'}])
+            expect(rows(d, `SELECT count(*) AS n FROM log`)).toEqual([{n: 0}])
+            expect(rows(d, 'PRAGMA foreign_key_check')).toEqual([])
+        }
+    })
+
+    it('refuses when a column it would set aside is itself referenced by another table', () => {
         // kids.pid with ON UPDATE CASCADE would be detached, but grand references kids.pid
         const g = (codeType: 'text' | 'integer') => S([
             {name: 'parents', fields: [textId, {...text('code'), type: codeType === 'text' ? 'text' : 'integer', sqlType: codeType}], extensions: [{name: 'rules'}]},

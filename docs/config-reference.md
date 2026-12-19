@@ -157,7 +157,7 @@ export default {
 | Property | Type | Required | Default | Description |
 |----------|------|----------|---------|-------------|
 | `name` | `string` | Yes | — | Column name. Must start with a letter or underscore; alphanumeric + underscores only. |
-| `lastName` | `string` | No | — | Set for one deploy to **rename** the column: its name before this change. The values, indexes, references and full-text search follow. Remove `lastName` after the deploy. Without it, a renamed column is a drop (its data is deleted) plus a new empty column; `teeny generate` points out a likely rename. Swapping two names works (`{name: 'b', lastName: 'a'}`, `{name: 'a', lastName: 'b'}`). |
+| `lastName` | `string` | No | — | Set for one deploy to **rename** the column: its name before this change. The values, indexes, references and full-text search follow. Remove `lastName` after the deploy: a `lastName` left in place keeps saying "rename" on later deploys (if a new column takes the old name, the deploy fails). Without it, a renamed column is a drop (its data is deleted) plus a new empty column; `teeny generate` points out a likely rename. Swapping two names works (`{name: 'b', lastName: 'a'}`, `{name: 'a', lastName: 'b'}`). |
 | `type` | `string` | Yes | — | Teenybase field type. Controls API-level behavior. See [Field Types](#field-types). |
 | `sqlType` | `string` | Yes | — | SQLite column type. Controls storage. See [SQL Types](#sql-types). |
 | `primary` | `boolean` | No | `false` | PRIMARY KEY constraint. |
