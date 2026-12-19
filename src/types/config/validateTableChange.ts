@@ -3,6 +3,7 @@ import {DatabaseSettings} from '../config';
 import {jsonStringify} from '../../utils/string';
 import {indexName} from '../../sql/schema/tableQueries';
 import {AlterTable, TableData} from '../table';
+import {TableFieldData} from '../field';
 import {validateFieldChange} from './validateFieldChange'
 import {tableExtensionSchemas} from '../zod/tableExtensionsSchema'
 import {zParseWithPath, zCustomError} from '../../utils/zod'
@@ -110,8 +111,12 @@ export function validateTableChange(nextTable: TableData | undefined, lastTable:
             else throw e
         }
     }
+    // a next field renamed from another column that exists (`b` with lastName `a`) belongs to that column, not to the old
+    // column whose name it takes: otherwise dropping `b` and renaming `a` to `b` in one change loses the drop
+    const lastNames = new Set((lastTable?.fields || []).map(f => f.name))
+    const renamedFromExisting = (f: TableFieldData) => !!f.lastName && f.lastName !== f.name && lastNames.has(f.lastName)
     for (const field of lastTable?.fields || []) {
-        let nextField = nextTable.fields.filter(f => f.name === field.name || f.lastName === field.name)
+        let nextField = nextTable.fields.filter(f => f.lastName === field.name || (f.name === field.name && !renamedFromExisting(f)))
         if (nextField.length > 1) {
             // there is a case here we need to handle. when swapping 2 field names, this would be true, but this should be supported
             let cont = false

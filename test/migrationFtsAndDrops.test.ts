@@ -56,3 +56,19 @@ it('renaming a table and dropping a unique column in one change keeps the rename
     expect(rows(d, `SELECT id, v FROM b`)).toEqual([{id: 'x', v: 'kept'}])
     expect(names(d)).not.toContain('a')
 })
+
+it('dropping column b and renaming a to b in one change', () => {
+    const d = new DatabaseSync(':memory:')
+    const s0 = S([T('t', [txt('a'), txt('b')])]); apply(d, s0)
+    d.exec(`INSERT INTO t (id, a, b) VALUES ('x', 'from a', 'old b')`)
+    apply(d, S([T('t', [txt('b', {lastName: 'a'})])]), s0)
+    expect(rows(d, `SELECT id, b FROM t`)).toEqual([{id: 'x', b: 'from a'}])
+})
+
+it('swapping two column names keeps both values', () => {
+    const d = new DatabaseSync(':memory:')
+    const s0 = S([T('t', [txt('a'), txt('b')])]); apply(d, s0)
+    d.exec(`INSERT INTO t (id, a, b) VALUES ('x', 'A', 'B')`)
+    apply(d, S([T('t', [txt('b', {lastName: 'a'}), txt('a', {lastName: 'b'})])]), s0)
+    expect(rows(d, `SELECT id, a, b FROM t`)).toEqual([{id: 'x', a: 'B', b: 'A'}])
+})
