@@ -261,10 +261,11 @@ export function migrateTableQuery(table: TableData, existingFields: string, keep
             // instead, before anything is deleted: the migration fails and rolls back.
             ...rekey.keys.flatMap(k => k.children.filter(c => c.onDelete).map(c => {
                 const message = `re-key: ${c.table}.${c.column} still matches a key of ${x} - the migration stopped before deleting anything`
-                return `DROP TABLE IF EXISTS _teeny_rekey_check;\n` +
-                    `CREATE TABLE _teeny_rekey_check (v INTEGER CONSTRAINT "${message}" CHECK (v = 0));\n` +
-                    `INSERT INTO _teeny_rekey_check SELECT 1 FROM ${c.table} WHERE EXISTS (SELECT 1 FROM ${x} WHERE ${x}.${k.name} = ${c.table}.${c.column}) LIMIT 1;\n` +
-                    `DROP TABLE _teeny_rekey_check;`
+                // a name of its own (no DROP ... IF EXISTS first): a fixed name could be a user's table, which would be dropped
+                const checkTable = `${keptName}_chk`
+                return `CREATE TABLE ${checkTable} (v INTEGER CONSTRAINT "${message}" CHECK (v = 0));\n` +
+                    `INSERT INTO ${checkTable} SELECT 1 FROM ${c.table} WHERE EXISTS (SELECT 1 FROM ${x} WHERE ${x}.${k.name} = ${c.table}.${c.column}) LIMIT 1;\n` +
+                    `DROP TABLE ${checkTable};`
             })),
         ].join('\n')
         rekeyAfter = rekey.detach.flatMap((d, i) => [

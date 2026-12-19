@@ -357,18 +357,19 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
  */
 export function jsonValidGuard(table: string, column: string): [string, string | undefined] {
     const message = `${table}.${column} has values that are not valid JSON - find them with SELECT rowid, ${column} FROM ${table} WHERE NOT json_valid(${column})`
+    const checkTable = `_teeny_json_check_${randomString(8)}`
     return [
-        `DROP TABLE IF EXISTS _teeny_json_check;\n` +
-        `CREATE TABLE _teeny_json_check (v TEXT CONSTRAINT "${message}" CHECK (json_valid(v)));\n` +
-        `INSERT INTO _teeny_json_check SELECT ${column} FROM ${table} WHERE ${column} IS NOT NULL AND NOT json_valid(${column}) LIMIT 1;\n` +
-        `DROP TABLE _teeny_json_check;`,
+        // a name of its own (no DROP ... IF EXISTS first): a fixed name could be a user's table, which would be dropped
+        `CREATE TABLE ${checkTable} (v TEXT CONSTRAINT "${message}" CHECK (json_valid(v)));\n` +
+        `INSERT INTO ${checkTable} SELECT ${column} FROM ${table} WHERE ${column} IS NOT NULL AND NOT json_valid(${column}) LIMIT 1;\n` +
+        `DROP TABLE ${checkTable};`,
         undefined,
     ]
 }
 
 /** The messages of the {@link jsonValidGuard} checks in a migration's SQL. */
 export function jsonGuardMessages(sql: string): string[] {
-    return [...sql.matchAll(/CREATE TABLE _teeny_json_check \(v TEXT CONSTRAINT "([^"]+)"/g)].map(m => m[1]!)
+    return [...sql.matchAll(/CREATE TABLE _teeny_json_check_\w+ \(v TEXT CONSTRAINT "([^"]+)"/g)].map(m => m[1]!)
 }
 
 /**

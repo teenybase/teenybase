@@ -166,3 +166,20 @@ describe('Codex review of 0.1.7', () => {
         expect(rows(d, `SELECT count(*) AS n FROM kid WHERE pid = 'p1'`)).toEqual([{n: 20000}])
     })
 })
+
+it('user tables named like the migration\'s check tables survive (the checks use names of their own)', () => {
+    const d = new DatabaseSync(':memory:')
+    const keep = [T('_teeny_rekey_check', [txt('note')]), T('_teeny_json_check', [txt('note')])]
+    const s = (codeType: 'text' | 'integer', jsonType: 'text' | 'json') => S([
+        T('p', [num('code', codeType), {name: 'meta', type: jsonType, sqlType: 'text'}]),
+        T('kid', [ref('pid', 'p', {onDelete: 'CASCADE'})]),
+        ...keep,
+    ])
+    apply(d, s('text', 'text'))
+    d.exec(`INSERT INTO p (id, code, meta) VALUES ('p1', '1', '{}'); INSERT INTO kid (id, pid) VALUES ('k1', 'p1');
+            INSERT INTO _teeny_rekey_check (id, note) VALUES ('r', 'mine'); INSERT INTO _teeny_json_check (id, note) VALUES ('j', 'mine')`)
+    apply(d, s('integer', 'json'), s('text', 'text'))
+    expect(rows(d, `SELECT id, note FROM _teeny_rekey_check`)).toEqual([{id: 'r', note: 'mine'}])
+    expect(rows(d, `SELECT id, note FROM _teeny_json_check`)).toEqual([{id: 'j', note: 'mine'}])
+    expect(rows(d, `SELECT id, pid FROM kid`)).toEqual([{id: 'k1', pid: 'p1'}])
+})
