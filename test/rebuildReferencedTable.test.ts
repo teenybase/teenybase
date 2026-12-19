@@ -68,12 +68,20 @@ describe('rebuilding a table that other rows reference', () => {
     }
 
     for (const onDelete of ['CASCADE', 'SET NULL']) {
-        it(`refuses a rebuild that would ${onDelete === 'CASCADE' ? 'delete' : 'empty'} the referencing rows (${onDelete})`, () => {
+        it(`keeps every referencing row in one migration (${onDelete}): the table is re-keyed before the drop`, () => {
             const d = seeded(onDelete)
-            expect(() => generateMigrations(clone(settings('integer', onDelete)), clone(settings('text', onDelete))))
-                .toThrow(`would delete or empty the rows of tasks.project (ON DELETE ${onDelete})`)
-            // the same change on a table nothing references the same way still goes through
-            expect(rows(d, `SELECT count(*) AS n FROM tasks`)).toEqual([{n: 3}])
+            const ms = migrateInTransaction(d, settings('integer', onDelete), settings('text', onDelete))
+            expect(ms.map(m => m.sql).join('\n')).toMatch(/CAST\(id AS BLOB\)/)
+            expect(rows(d, `SELECT id, code, typeof(code) AS t FROM projects ORDER BY id`)).toEqual([
+                {id: 'p1', code: 7, t: 'integer'}, {id: 'p2', code: 8, t: 'integer'},
+            ])
+            expect(rows(d, `SELECT id, project, parent FROM tasks ORDER BY id`)).toEqual([
+                {id: 't1', project: 'p1', parent: null}, {id: 't2', project: 'p1', parent: 't1'}, {id: 't3', project: 'p2', parent: 't2'},
+            ])
+            expect(rows(d, 'PRAGMA foreign_key_check')).toEqual([])
+            // the action still works afterwards
+            d.exec(`DELETE FROM projects WHERE id = 'p2'`)
+            expect(rows(d, `SELECT id, project FROM tasks WHERE id = 't3'`)).toEqual(onDelete === 'CASCADE' ? [] : [{id: 't3', project: null}])
         })
     }
 
@@ -94,12 +102,15 @@ describe('rebuilding a table that other rows reference', () => {
         })
     }
 
-    it('refuses when the same deploy also removes the action or the field (it is still live during the rebuild)', () => {
+    it('keeps the rows when the same deploy also removes the action or the field (it is still live during the rebuild)', () => {
         const last = settings('text', 'CASCADE')
         const noField = settings('integer') as any
         noField.tables[1].fields = noField.tables[1].fields.filter((f: any) => f.name !== 'project')
-        for (const next of [settings('integer'), settings('integer', 'RESTRICT'), noField as DatabaseSettings])
-            expect(() => generateMigrations(clone(next), clone(last))).toThrow('would delete or empty the rows of tasks.project (ON DELETE CASCADE)')
+        for (const next of [settings('integer'), settings('integer', 'RESTRICT'), noField as DatabaseSettings]) {
+            const d = seeded('CASCADE')
+            migrateInTransaction(d, next, last)
+            expect(rows(d, `SELECT id, parent FROM tasks ORDER BY id`)).toEqual([{id: 't1', parent: null}, {id: 't2', parent: 't1'}, {id: 't3', parent: 't2'}])
+        }
     })
 
     it('a referencing table created in the same deploy is empty, so it does not block the rebuild', () => {

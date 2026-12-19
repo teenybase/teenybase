@@ -4,7 +4,7 @@ import {
     createFieldQuery, createFts5Query,
     createIndexQuery,
     createTriggerQuery, dropIndexQuery, dropTriggerQuery,
-    migrateTableQuery, rebuildBlockers,
+    migrateTableQuery, RekeyPlan,
     sqliteSupportedColumnAdd
 } from "./tableQueries";
 import {tableDataSchema} from '../../types/zod/tableDataSchema';
@@ -218,8 +218,12 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
     // todo add to logs for triggers
 
     if (needsTableChange) {
-        const blockers = rebuildBlockers(table, others, lastTable.name, lastOthers)
-        if (blockers.length) throw new Error(`Table ${tableName} - this change rebuilds the table (SQLite can't make it in place), and rebuilding it would delete or empty the rows of ${blockers.join(', ')}: a migration can't turn foreign keys off on D1. Do it in three deploys: remove the onDelete action from ${blockers.length === 1 ? 'that field' : 'those fields'}, make this change, then add the action back. Or add a new column instead of changing this one.`)
+        const rekey = rekeyPlan(table, lastTable, others, lastOthers ?? [], renamedFieldNames)
+        // a renamed table's old full-text index would stay behind (the rebuild drops only the new name's)
+        if (!rekey && table.name !== lastTable.name) {
+            const lastFts = createFts5Query(lastTable)
+            if (lastFts) statements.push([lastFts.sqlRevert, lastFts.sql])
+        }
 
         // for revert
         const lastTable2 = {
@@ -235,7 +239,8 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
         const fieldsStr = existingFields.join(', ')
 
         const bothAutoIncrement = table.fields.some(f => f.autoIncrement) && lastTable.fields.some(f => f.autoIncrement)
-        statements.push([migrateTableQuery(table, fieldsStr, bothAutoIncrement), migrateTableQuery(lastTable2, fieldsStr, bothAutoIncrement)])
+        statements.push([migrateTableQuery(table, fieldsStr, bothAutoIncrement, rekey), migrateTableQuery(lastTable2, fieldsStr, bothAutoIncrement)])
+        if (rekey) logs.push(`⚠ Re-keyed during the rebuild so referencing rows are kept - ${tableName}`)
 
         logs.push(`⚠ Recreate Table with new schema - ${tableName}`)
     }
@@ -315,4 +320,62 @@ export function jsonValidGuard(table: string, column: string): [string, string |
 /** The messages of the {@link jsonValidGuard} checks in a migration's SQL. */
 export function jsonGuardMessages(sql: string): string[] {
     return [...sql.matchAll(/CREATE TABLE _teeny_json_check \(v TEXT CONSTRAINT "([^"]+)"/g)].map(m => m[1]!)
+}
+
+/**
+ * The re-key a rebuild of `table` needs (see RekeyPlan), or undefined when no reference to it has an ON DELETE action
+ * that the drop would run (then the plain rebuild is already safe). References are taken from the database as it is
+ * during this migration (the previous config) and from the next config (an action added in this deploy may already be
+ * live when this table is rebuilt); a table new in this deploy is empty and doesn't count.
+ * Refused, because the names at that moment can't be known or the re-key can't be made safe: a referencing table or
+ * field that is renamed in the same deploy, a referenced column that the rebuild drops, and a referencing column with
+ * an ON UPDATE action that other tables reference in turn.
+ */
+function rekeyPlan(table: TableData, lastTable: TableData, others: TableData[], lastOthers: TableData[], renamedFieldNames: Record<string, string>): RekeyPlan | undefined {
+    const action = (a?: string) => { const x = a?.toUpperCase(); return x && x !== 'NO ACTION' && x !== 'RESTRICT' ? x : undefined }
+    type Ref = {table: string, column: string, target: string, onDelete?: string, onUpdate?: string, renamed: boolean}
+    const refs = new Map<string, Ref>()
+    const add = (r: Ref) => {
+        const k = r.table + '.' + r.column, old = refs.get(k)
+        refs.set(k, old ? {...old, onDelete: old.onDelete ?? r.onDelete, onUpdate: old.onUpdate ?? r.onUpdate, renamed: old.renamed || r.renamed} : r)
+    }
+    for (const o of lastOthers) for (const f of o.fields) if (f.foreignKey?.table === lastTable.name)
+        add({table: o.name, column: f.name, target: renamedFieldNames[f.foreignKey.column] ?? f.foreignKey.column, onDelete: action(f.foreignKey.onDelete), onUpdate: action(f.foreignKey.onUpdate), renamed: false})
+    const existed = new Set(lastOthers.map(t => t.name))
+    for (const o of others) {
+        const oName = o.lastName ?? o.name
+        if (!existed.has(oName)) continue
+        for (const f of o.fields) if (f.foreignKey?.table === table.name)
+            add({table: oName, column: f.lastName ?? f.name, target: f.foreignKey.column, onDelete: action(f.foreignKey.onDelete), onUpdate: action(f.foreignKey.onUpdate), renamed: oName !== o.name || (!!f.lastName && f.lastName !== f.name)})
+    }
+    const all = [...refs.values()]
+    const keyNames = [...new Set(all.filter(r => r.onDelete).map(r => r.target))]
+    if (!keyNames.length) return undefined
+    const refuse = (why: string) => { throw new Error(`Table ${table.name} - this change rebuilds the table (SQLite can't make it in place), and ${why}. Do it in two deploys.`) }
+    const involved = all.filter(r => keyNames.includes(r.target))
+    const renamed = involved.find(r => r.renamed)
+    if (renamed) refuse(`${renamed.table}.${renamed.column}, which references it, is renamed in the same deploy`)
+    const keys = keyNames.map(name => {
+        const field = table.fields.find(f => f.name === name)
+        if (!field) refuse(`the referenced column ${name} is removed by it`)
+        return {
+            name, integerPrimaryKey: !!field!.primary && /^int/i.test(String(field!.sqlType)),
+            children: involved.filter(r => r.target === name).map(r => ({table: r.table, column: r.column})),
+        }
+    })
+    const detach = involved.filter(r => r.onUpdate).map(r => {
+        const child = lastOthers.find(t => t.name === r.table)!
+        const grand = [...lastOthers, ...others].find(t => t.fields.some(f => f.foreignKey?.table === r.table && f.foreignKey?.column === r.column))
+        if (grand) refuse(`${r.table}.${r.column} (ON UPDATE ${r.onUpdate}) is itself referenced by ${grand.name}`)
+        return {
+            table: r.table, column: r.column,
+            triggersDrop: (child.triggers ?? []).map(t => dropTriggerQuery(child, t)),
+            triggersCreate: (child.triggers ?? []).map(t => createTriggerQuery(child, t)),
+        }
+    })
+    const lastFts = createFts5Query(lastTable)
+    return {
+        preDrop: [...(lastTable.triggers ?? []).map(t => dropTriggerQuery(lastTable, t)), ...(lastFts ? [lastFts.sqlRevert] : [])],
+        keys, detach,
+    }
 }

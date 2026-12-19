@@ -168,7 +168,25 @@ export function createTableQuery(data: TableData, _rnd?: string, tempTableName?:
     return {sql, sql2, sqlRevert, sqlIndexes, sqlAfterIndexes: sql2.slice(sqlIndexes.length)}
 }
 
-export function migrateTableQuery(table: TableData, existingFields: string, keepSequence = false) {
+/**
+ * What a rebuild of X does so that dropping X runs no ON DELETE action of the tables that reference it (D1 can't turn
+ * foreign keys off inside a migration, and deferring the checks doesn't stop the actions):
+ * - `preDrop`: X's own triggers and full-text index are dropped first, so the re-key UPDATE fires nothing;
+ * - `keys`: just before the drop, every column of X that such a reference points to gets a value no reference holds
+ *   (text and other values: the same bytes as a BLOB, which never equals a TEXT or number; an INTEGER PRIMARY KEY:
+ *   shifted below every existing key and referencing value), so the drop matches no referencing row. The rows go back
+ *   with their original keys, and the deferred checks at commit still catch a really broken reference;
+ * - `detach`: referencing columns with an ON UPDATE action would follow the re-key, so they get a value that matches
+ *   nothing first (0xFF + their bytes) and are put back after the rows; their triggers are dropped and created again
+ *   around it, so `updated` timestamps and the like don't change.
+ */
+export interface RekeyPlan {
+    preDrop: string[]
+    keys: {name: string, integerPrimaryKey: boolean, children: {table: string, column: string}[]}[]
+    detach: {table: string, column: string, triggersDrop: string[], triggersCreate: string[]}[]
+}
+
+export function migrateTableQuery(table: TableData, existingFields: string, keepSequence = false, rekey?: RekeyPlan) {
     // If foreign key constraints are enabled, disable them using PRAGMA foreign_keys=OFF.
     // Start a transaction.
     // Remember the format of all indexes, triggers, and views associated with table X. This information will be needed in step 8 below. One way to do this is to run a query like the following: SELECT type, sql FROM sqlite_schema WHERE tbl_name='X'.
@@ -188,8 +206,8 @@ export function migrateTableQuery(table: TableData, existingFields: string, keep
     // - `defer_foreign_keys=ON`: the references to X are checked when the transaction commits; each row put back
     //   into X answers the references to it, so they hold again by then. A change that really breaks a reference
     //   still fails the migration at commit. (Not turned off again: OFF would drop the pending checks.)
-    // - The drop still runs ON DELETE CASCADE / SET NULL actions of tables that reference X (deferring doesn't stop
-    //   them), so alterTable refuses to rebuild a table that has those (rebuildBlockers).
+    // - The drop still runs ON DELETE CASCADE / SET NULL / SET DEFAULT actions of tables that reference X (deferring
+    //   doesn't stop them), so when there are such references X is re-keyed first (`rekey`, see RekeyPlan).
     // `foreign_keys=OFF/ON` stay for a plain SQLite outside a transaction, where they take effect.
     const keptName = table.name + '_rows_' + randomString(5)
     const createTable = createTableQuery(table)
@@ -204,51 +222,53 @@ export function migrateTableQuery(table: TableData, existingFields: string, keep
         `INSERT INTO sqlite_sequence (name, seq) SELECT '${table.name}', max(seq) FROM ${seqName} WHERE NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = '${table.name}') HAVING max(seq) IS NOT NULL;`,
         `DROP TABLE ${seqName};`,
     ].join('\n') : ''
+    let rekeyBefore = '', rekeyAfter = ''
+    if (rekey && rekey.keys.length) {
+        const x = table.name
+        const detachKept = (i: number) => `${keptName}_d${i}`
+        const intKeys = rekey.keys.filter(k => k.integerPrimaryKey)
+        const minName = keptName + '_min'
+        const sets = rekey.keys.map(k => k.integerPrimaryKey
+            ? `${k.name} = (SELECT m FROM ${minName}) - 1 - (${k.name} - (SELECT lo FROM ${minName}))`
+            : `${k.name} = CAST(${k.name} AS BLOB)`)
+        rekeyBefore = [
+            ...rekey.preDrop.map(s => s.trim().replace(/;?$/, ';')),
+            // all new integer keys end up below every existing key and every value that references it, and are distinct
+            ...intKeys.map(k => `CREATE TABLE ${minName} AS SELECT (SELECT min(v) FROM (${[`SELECT min(${k.name}) AS v FROM ${x}`, ...k.children.map(c => `SELECT min(${c.column}) FROM ${c.table}`)].join(' UNION ALL ')})) AS m, (SELECT min(${k.name}) FROM ${x}) AS lo;`),
+            ...rekey.detach.flatMap((d, i) => [
+                `CREATE TABLE ${detachKept(i)} AS SELECT rowid AS r, ${d.column} AS v FROM ${d.table} WHERE ${d.column} IS NOT NULL;`,
+                ...d.triggersDrop.map(s => s.trim().replace(/;?$/, ';')),
+            ]),
+            'PRAGMA ignore_check_constraints=ON;',
+            ...rekey.detach.map(d => `UPDATE ${d.table} SET ${d.column} = unhex('FF' || hex(${d.column})) WHERE ${d.column} IS NOT NULL;`),
+            `UPDATE ${x} SET ${sets.join(', ')};`,
+            'PRAGMA ignore_check_constraints=OFF;',
+            ...(intKeys.length ? [`DROP TABLE ${minName};`] : []),
+        ].join('\n')
+        rekeyAfter = rekey.detach.flatMap((d, i) => [
+            `UPDATE ${d.table} SET ${d.column} = k.v FROM ${detachKept(i)} AS k WHERE ${d.table}.rowid = k.r;`,
+            `DROP TABLE ${detachKept(i)};`,
+            ...d.triggersCreate.map(s => s.trim().replace(/;?$/, ';')),
+        ]).join('\n')
+    }
     return `
         PRAGMA foreign_keys=OFF;
         PRAGMA defer_foreign_keys=ON;
         CREATE TABLE ${keptName} AS SELECT ${existingFields} FROM ${table.name};
         ${seqKeep}
+        ${rekeyBefore}
         ${createTable.sqlRevert /* drops X and its full-text table; sqlAfterIndexes creates and fills that again */}
         ${createTable.sql}
         ${createTable.sqlIndexes}
         INSERT INTO ${table.name} (${existingFields})
          SELECT ${existingFields} FROM ${keptName};
         DROP TABLE ${keptName};
+        ${rekeyAfter}
         ${seqRestore}
         ${createTable.sqlAfterIndexes}
         PRAGMA foreign_key_check;
         PRAGMA foreign_keys=ON;
     `.split('\n').map(s => s.trim()).join('\n')
-}
-
-/**
- * Other tables whose references to `table` would be emptied or deleted by a rebuild of it: ON DELETE CASCADE,
- * SET NULL or SET DEFAULT. Dropping a table runs those actions even with foreign key checks deferred, and D1 can't
- * turn foreign keys off inside a migration, so such a rebuild would silently change the other table's rows.
- *
- * What counts is the database while the migration runs, so with `lastOthers` (the other tables in the previous
- * config) their references are checked too: a deploy that also removes the action, or the field, still has it live
- * when the table is rebuilt. A table that is new in this deploy is empty, so its references don't count.
- */
-export function rebuildBlockers(table: TableData, others: TableData[], lastTableName?: string, lastOthers?: TableData[]) {
-    const out = new Set<string>()
-    const destructive = (a?: string) => { const x = a?.toUpperCase(); return x && x !== 'NO ACTION' && x !== 'RESTRICT' ? x : undefined }
-    const existed = lastOthers ? new Set(lastOthers.map(t => t.name)) : undefined
-    for (const o of others) {
-        if (existed && !existed.has(o.lastName ?? o.name)) continue
-        for (const f of o.fields) {
-            const action = destructive(f.foreignKey?.onDelete)
-            if (f.foreignKey?.table === table.name && action) out.add(`${o.name}.${f.name} (ON DELETE ${action})`)
-        }
-    }
-    for (const o of lastOthers ?? []) {
-        for (const f of o.fields) {
-            const action = destructive(f.foreignKey?.onDelete)
-            if (f.foreignKey?.table === (lastTableName ?? table.name) && action) out.add(`${o.name}.${f.name} (ON DELETE ${action})`)
-        }
-    }
-    return [...out]
 }
 
 export function sqliteSupportedColumnAdd(field: TableFieldData) {

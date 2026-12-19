@@ -2,6 +2,17 @@
 
 All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) with the usual 0.x caveat that minor versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- A schema change that rebuilds a table (a column's type, a constraint, a default) now works when other tables reference it with `onDelete: 'CASCADE'`, `'SET NULL'` or `'SET DEFAULT'`, in one deploy, keeping every referencing row. 0.1.6 refused it (three deploys were needed). Before the old table is dropped, the referenced keys are moved to values nothing references, so the drop runs no action; the rows go back with their keys, and a reference that is really broken still fails the migration. Referencing columns with an `onUpdate` action are set aside and put back, without firing their table's triggers. Still refused, with a message: a referencing table or field renamed in the same deploy, and a referencing column with `onUpdate` that another table references in turn.
+
+### Fixed
+
+- Renaming a table in a change that also rebuilds it left the old full-text index (`fts5_<old>_idx`) behind, so a later table with the old name and full-text search failed to migrate.
+- Up to 0.1.5, rebuilding a table that references itself with `onDelete: 'CASCADE'` deleted every row that had a parent (`'SET NULL'` emptied the links); 0.1.6 already keeps them. Missing from the 0.1.6 notes.
+
 ## 0.1.6 - 2026-12-18
 
 ### Security

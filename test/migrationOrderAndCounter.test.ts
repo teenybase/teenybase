@@ -66,3 +66,16 @@ describe('a table rebuild', () => {
         expect(rows(d, `SELECT id FROM c`)).toEqual([{id: 3}])
     })
 })
+
+it('renaming a table in a change that also rebuilds it drops the old full-text index', () => {
+    const d = new DatabaseSync(':memory:')
+    const t = (name: string, codeType: 'text' | 'integer', lastName?: string) => S([{...T(name, [{name: 'title', type: 'text', sqlType: 'text'}, {name: 'code', type: codeType === 'text' ? 'text' : 'integer', sqlType: codeType}]),
+        fullTextSearch: {fields: ['title']}, ...(lastName ? {lastName, r2Base: lastName} : {})}])
+    apply(d, t('notes', 'text'))
+    d.exec(`INSERT INTO notes (id, title, code) VALUES ('n1', 'hello world', '1')`)
+    apply(d, t('memos', 'integer', 'notes'), t('notes', 'text'))
+    expect(rows(d, `SELECT name FROM sqlite_master WHERE name LIKE 'fts5_notes_idx%'`)).toEqual([])
+    expect(rows(d, `SELECT rowid FROM fts5_memos_idx WHERE fts5_memos_idx MATCH 'hello'`).length).toEqual(1)
+    // a new table with the old name and full-text search can be created again
+    apply(d, S([...(t('memos', 'integer') as any).tables, ...(t('notes', 'text') as any).tables]), t('memos', 'integer'))
+})

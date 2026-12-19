@@ -72,3 +72,63 @@ describe('a table rebuild on D1', () => {
         expect(await all(`SELECT id FROM rb_counter`)).toEqual([{id: 3}])
     })
 })
+
+describe('rebuilding a table referenced with ON DELETE actions on D1 (re-keyed before the drop)', () => {
+    const id = {name: 'id', type: 'text', sqlType: 'text', primary: true, usage: 'record_uid', notNull: true}
+    const cfg = (t: 'text' | 'integer') => ({
+        appUrl: 'https://localhost', jwtSecret: 'test-secret-1234567890',
+        tables: [
+            {name: 'rk_parents', fields: [id, {name: 'slug', type: 'text', sqlType: 'text', unique: true}, {name: 'code', type: t === 'text' ? 'text' : 'integer', sqlType: t}],
+                fullTextSearch: {fields: ['slug']}, extensions: [{name: 'rules'}]},
+            {name: 'rk_kids', fields: [id,
+                {name: 'pid', type: 'relation', sqlType: 'text', notNull: true, foreignKey: {table: 'rk_parents', column: 'id', onDelete: 'CASCADE', onUpdate: 'CASCADE'}},
+            ], triggers: [{name: 'touch', seq: 'AFTER', event: 'UPDATE', body: {q: "INSERT INTO rk_log (id, msg) VALUES (lower(hex(randomblob(8))), 'kid updated')"}}], extensions: [{name: 'rules'}]},
+            {name: 'rk_grand', fields: [id, {name: 'kid', type: 'relation', sqlType: 'text', foreignKey: {table: 'rk_kids', column: 'id', onDelete: 'CASCADE'}}], extensions: [{name: 'rules'}]},
+            {name: 'rk_byslug', fields: [id, {name: 'pslug', type: 'relation', sqlType: 'text', foreignKey: {table: 'rk_parents', column: 'slug', onDelete: 'SET NULL'}}], extensions: [{name: 'rules'}]},
+            {name: 'rk_log', fields: [id, {name: 'msg', type: 'text', sqlType: 'text'}], extensions: [{name: 'rules'}]},
+        ],
+    } as unknown as DatabaseSettings)
+    test('keeps children, grandchildren and SET NULL references, fires no child trigger, and the actions work after', async () => {
+        await apply(cfg('text'))
+        await env.PRIMARY_DB.batch([
+            env.PRIMARY_DB.prepare(`INSERT INTO rk_parents (id, slug, code) VALUES ('p1', 'one', '7'), ('p2', 'two', '8')`),
+            env.PRIMARY_DB.prepare(`INSERT INTO rk_kids (id, pid) VALUES ('k1', 'p1'), ('k2', 'p2')`),
+            env.PRIMARY_DB.prepare(`INSERT INTO rk_grand (id, kid) VALUES ('g1', 'k2')`),
+            env.PRIMARY_DB.prepare(`INSERT INTO rk_byslug (id, pslug) VALUES ('b1', 'two')`),
+        ])
+        await apply(cfg('integer'), cfg('text'))
+        expect(await all(`SELECT id, code FROM rk_parents ORDER BY id`)).toEqual([{id: 'p1', code: 7}, {id: 'p2', code: 8}])
+        expect(await all(`SELECT id, pid FROM rk_kids ORDER BY id`)).toEqual([{id: 'k1', pid: 'p1'}, {id: 'k2', pid: 'p2'}])
+        expect(await all(`SELECT id, kid FROM rk_grand`)).toEqual([{id: 'g1', kid: 'k2'}])
+        expect(await all(`SELECT id, pslug FROM rk_byslug`)).toEqual([{id: 'b1', pslug: 'two'}])
+        expect(await all(`SELECT count(*) AS n FROM rk_log`)).toEqual([{n: 0}])
+        expect((await all(`SELECT rowid FROM fts5_rk_parents_idx WHERE fts5_rk_parents_idx MATCH 'two'`)).length).toEqual(1)
+        await env.PRIMARY_DB.prepare(`DELETE FROM rk_parents WHERE id = 'p2'`).run()
+        expect(await all(`SELECT id FROM rk_kids`)).toEqual([{id: 'k1'}])
+        expect(await all(`SELECT count(*) AS n FROM rk_grand`)).toEqual([{n: 0}])
+        expect(await all(`SELECT pslug FROM rk_byslug`)).toEqual([{pslug: null}])
+    })
+})
+
+test('a unique index another table references is back before the rows are (no "foreign key mismatch"; from teenybase-pvt #7)', async () => {
+    const cfg = (t: 'text' | 'integer') => ({
+        appUrl: 'https://localhost', jwtSecret: 'test-secret-1234567890',
+        tables: [
+            {name: 'ui_projects', fields: [
+                {name: 'id', type: 'text', sqlType: 'text', primary: true, usage: 'record_uid', notNull: true},
+                {name: 'code', type: 'text', sqlType: 'text'},
+                {name: 'size', type: t === 'text' ? 'text' : 'integer', sqlType: t},
+            ], indexes: [{fields: 'code', unique: true}], extensions: [{name: 'rules'}]},
+            {name: 'ui_tasks', fields: [
+                {name: 'id', type: 'text', sqlType: 'text', primary: true, usage: 'record_uid', notNull: true},
+                {name: 'project_code', type: 'relation', sqlType: 'text', foreignKey: {table: 'ui_projects', column: 'code'}},
+            ], extensions: [{name: 'rules'}]},
+        ],
+    } as unknown as DatabaseSettings)
+    await apply(cfg('text'))
+    await env.PRIMARY_DB.prepare(`INSERT INTO ui_projects (id, code, size) VALUES ('p1', 'A', '3')`).run()
+    await env.PRIMARY_DB.prepare(`INSERT INTO ui_tasks (id, project_code) VALUES ('t1', 'A')`).run()
+    await apply(cfg('integer'), cfg('text'))
+    expect(await all(`SELECT id, code, size FROM ui_projects`)).toEqual([{id: 'p1', code: 'A', size: 3}])
+    expect(await all(`SELECT id, project_code FROM ui_tasks`)).toEqual([{id: 't1', project_code: 'A'}])
+})
