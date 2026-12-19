@@ -175,3 +175,16 @@ it('a referencing column named like the set-aside copy\'s own columns (r, rid, v
     apply(d, c('integer'), c('text'))
     expect(rows(d, `SELECT id, r, rid, v0 FROM kids ORDER BY id`)).toEqual([{id: 'a', r: 3, rid: 2, v0: 1}, {id: 'b', r: 3, rid: 3, v0: 3}, {id: 'c', r: 1, rid: 1, v0: 2}])
 })
+
+it('a referencing table with a column named rowid keeps its references (the row id is read under another name)', () => {
+    const c = (codeType: 'text' | 'integer') => S([
+        {name: 'parents', fields: [textId, {...text('code'), type: codeType === 'text' ? 'text' : 'integer', sqlType: codeType}], extensions: [{name: 'rules'}]},
+        {name: 'kids', fields: [textId, text('rowid'), ref('pid', 'parents', {onDelete: 'CASCADE', onUpdate: 'CASCADE'})], extensions: [{name: 'rules'}]},
+    ])
+    const d = new DatabaseSync(':memory:')
+    apply(d, c('text'))
+    d.exec(`INSERT INTO parents (id, code) VALUES ('p1', '1'), ('p2', '2'), ('p3', '3');
+            INSERT INTO kids (id, rowid, pid) VALUES ('a', 'same', 'p1'), ('b', 'same', 'p2'), ('c', NULL, 'p3')`)
+    apply(d, c('integer'), c('text'))
+    expect(rows(d, `SELECT id, "rowid" AS r, pid FROM kids ORDER BY id`)).toEqual([{id: 'a', r: 'same', pid: 'p1'}, {id: 'b', r: 'same', pid: 'p2'}, {id: 'c', r: null, pid: 'p3'}])
+})

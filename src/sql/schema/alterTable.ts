@@ -390,12 +390,12 @@ function rekeyPlan(table: TableData, lastTable: TableData, liveOthers: TableData
     }
     const keyNames = [...new Set(refs.filter(r => r.onDelete).map(r => r.target))]
     if (!keyNames.length) return undefined
-    const refuse = (why: string) => { throw new Error(`Table ${table.name} - this change rebuilds the table (SQLite can't make it in place), and ${why}. Do it in three deploys: remove that onUpdate, make this change, then put it back.`) }
+    const refuse = (why: string, advice = 'Do it in three deploys: remove that onUpdate, make this change, then put it back.'): never => { throw new Error(`Table ${table.name} - this change rebuilds the table (SQLite can't make it in place), and ${why}. ${advice}`) }
     const involved = refs.filter(r => keyNames.includes(r.target))
     const intPk = (f?: TableFieldData) => !!f && !!f.primary && /^int/i.test(String(f.sqlType))
     const keys = keyNames.map(name => {
         const field = table.fields.find(f => f.name === name)
-        if (!field) refuse(`the referenced column ${name} is removed by it`)
+        if (!field) refuse(`the referenced column ${name} is removed by it`, 'Move the references off that column in one deploy, then remove it in the next.')
         // the re-key runs on the old table, so what counts is the column as it is there (before a type change)
         const oldName = Object.keys(renamedFieldNames).find(k => renamedFieldNames[k] === name) ?? name
         return {
@@ -413,6 +413,8 @@ function rekeyPlan(table: TableData, lastTable: TableData, liveOthers: TableData
     const detachTables = [...new Set(detachRefs.map(r => r.child))]
     const detach = detachTables.map(child => ({
         table: child.name,
+        // a column may be named rowid (teenybase allows it): use a name for the row id that the table doesn't take
+        rowid: ['rowid', 'oid', '_rowid_'].find(n => !child.fields.some(f => f.name.toLowerCase() === n)) ?? refuse(`${child.name} has columns named rowid, oid and _rowid_, so its rows can't be told apart`, 'Rename one of those columns first.'),
         columns: [...new Set(detachRefs.filter(r => r.child === child).map(r => r.column))],
         triggersDrop: (child.triggers ?? []).map(t => dropTriggerQuery(child, t)),
         triggersCreate: (child.triggers ?? []).map(t => createTriggerQuery(child, t)),

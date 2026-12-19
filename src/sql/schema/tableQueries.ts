@@ -188,7 +188,7 @@ export function createTableQuery(data: TableData, _rnd?: string, tempTableName?:
 export interface RekeyPlan {
     preDrop: string[]
     keys: {name: string, integerPrimaryKey: boolean, children: {table: string, column: string}[]}[]
-    detach: {table: string, columns: string[], triggersDrop: string[], triggersCreate: string[]}[]
+    detach: {table: string, columns: string[], rowid: string, triggersDrop: string[], triggersCreate: string[]}[]
 }
 
 export function migrateTableQuery(table: TableData, existingFields: string, keepSequence = false, rekey?: RekeyPlan, selectFields = existingFields) {
@@ -243,7 +243,7 @@ export function migrateTableQuery(table: TableData, existingFields: string, keep
             ...intKeys.map(k => `CREATE TABLE ${minName} AS SELECT (SELECT min(v) FROM (${[`SELECT min(${k.name}) AS v FROM ${x}`, ...k.children.map(c => `SELECT min(${c.column}) FROM ${c.table}`)].join(' UNION ALL ')})) AS m, (SELECT min(${k.name}) FROM ${x}) AS lo;`),
             ...rekey.detach.flatMap((d, i) => [
                 // positional names only (rid, v0, v1...): a user column named like an alias would otherwise be shadowed
-                `CREATE TABLE ${detachKept(i)} AS SELECT rowid AS rid, ${d.columns.map((c, j) => `${c} AS v${j}`).join(', ')} FROM ${d.table};`,
+                `CREATE TABLE ${detachKept(i)} AS SELECT ${d.rowid} AS rid, ${d.columns.map((c, j) => `${c} AS v${j}`).join(', ')} FROM ${d.table};`,
                 ...d.triggersDrop.map(s => s.trim().replace(/;?$/, ';')),
             ]),
             'PRAGMA ignore_check_constraints=ON;',
@@ -254,7 +254,7 @@ export function migrateTableQuery(table: TableData, existingFields: string, keep
         ].join('\n')
         rekeyAfter = rekey.detach.flatMap((d, i) => [
             // a correlated subquery, not UPDATE ... FROM with an alias that a table could be named
-            `UPDATE ${d.table} SET ${d.columns.map((c, j) => `${c} = (SELECT ${detachKept(i)}.v${j} FROM ${detachKept(i)} WHERE ${detachKept(i)}.rid = ${d.table}.rowid)`).join(', ')} WHERE rowid IN (SELECT rid FROM ${detachKept(i)});`,
+            `UPDATE ${d.table} SET ${d.columns.map((c, j) => `${c} = (SELECT ${detachKept(i)}.v${j} FROM ${detachKept(i)} WHERE ${detachKept(i)}.rid = ${d.table}.${d.rowid})`).join(', ')} WHERE ${d.rowid} IN (SELECT rid FROM ${detachKept(i)});`,
             `DROP TABLE ${detachKept(i)};`,
             ...d.triggersCreate.map(s => s.trim().replace(/;?$/, ';')),
         ]).join('\n')
