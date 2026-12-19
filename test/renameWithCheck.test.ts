@@ -58,3 +58,33 @@ describe('renaming a column and adding one whose CHECK names it', () => {
         expect(sql).not.toMatch(/CREATE TABLE assets_rows_/)
     })
 })
+
+describe('an added column whose CHECK names a column that does not exist yet', () => {
+    const base = S1([{name: 'title', type: 'text', sqlType: 'text'}])
+    function S1(fields: any[]) {
+        return {appUrl: 'https://localhost', jwtSecret: 'test-secret-1234567890', tables: [{name: 'assets', fields: [
+            {name: 'id', type: 'text', sqlType: 'text', primary: true, usage: 'record_uid', notNull: true}, ...fields], extensions: [{name: 'rules'}]}]} as unknown as DatabaseSettings
+    }
+    it('another column added in the same change', () => {
+        const d = new DatabaseSync(':memory:')
+        apply(d, base)
+        d.exec(`INSERT INTO assets (id, title) VALUES ('a1', 't')`)
+        apply(d, S1([{name: 'title', type: 'text', sqlType: 'text'}, {name: 'kind', type: 'text', sqlType: 'text', check: 'kind IS NULL OR size IS NOT NULL'}, {name: 'size', type: 'integer', sqlType: 'integer'}]), base)
+        expect(rows(d, `SELECT id, title, kind, size FROM assets`)).toEqual([{id: 'a1', title: 't', kind: null, size: null}])
+    })
+    it('a renamed column written in other capitals', () => {
+        const d = new DatabaseSync(':memory:')
+        apply(d, S1([{name: 'set_name', type: 'text', sqlType: 'text'}]))
+        apply(d, S1([{name: 'source', lastName: 'set_name', type: 'text', sqlType: 'text'}, {name: 'key', type: 'text', sqlType: 'text', check: 'key IS NULL OR Source IS NOT NULL'}]), S1([{name: 'set_name', type: 'text', sqlType: 'text'}]))
+        expect(rows(d, `SELECT name FROM pragma_table_info('assets') ORDER BY cid`).map(r => r.name)).toEqual(['id', 'source', 'key'])
+    })
+    it('a function with the name of a renamed column is not a column: the column is still added in place', () => {
+        const d = new DatabaseSync(':memory:')
+        const last = S1([{name: 'size', type: 'text', sqlType: 'text'}])
+        apply(d, last)
+        const {migrations} = generateMigrations(clone(S1([{name: 'length', lastName: 'size', type: 'text', sqlType: 'text'}, {name: 'code', type: 'text', sqlType: 'text', check: 'code IS NULL OR length(code) < 9'}])), clone(last))
+        const sql = migrations.map(m => m.sql).join('\n')
+        expect(sql).toMatch(/ADD COLUMN code/)
+        expect(sql).not.toMatch(/_rows_/)
+    })
+})

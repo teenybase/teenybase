@@ -96,16 +96,19 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
     // `table.fields` and copies only the pre-existing columns (see `existingFields` below), so it
     // already creates every added column — an incremental ADD COLUMN on top of it is redundant, and
     // for a CHECK-bearing column it is the unrunnable statement described above.
-    // The ADD COLUMNs run before the renames, so a CHECK on an added column that names a column renamed in this
-    // change would ask for a name that doesn't exist yet ("no such column"). Such a column goes through the table
-    // rebuild, which runs after the renames and creates every column with its final name.
+    // The ADD COLUMNs run before the renames and one after another, so a CHECK on an added column that names a column
+    // renamed in this change, or another column added in it, would ask for a name that doesn't exist yet ("no such
+    // column"). Such a column goes through the table rebuild, which runs after the renames and creates every column with
+    // its final name. Names match case-insensitively (as SQLite's do); a name followed by `(` is a function, not a column.
     const renamedTo = changes.alter.filter(([f, l]) => f.name !== l.name).map(([f]) => f.name)
-    const checkNamesRenamed = (field: typeof changes.create[number]) => {
-        if (!field.check || !renamedTo.length) return false
+    const checkNamesNewColumn = (field: typeof changes.create[number]) => {
+        if (!field.check) return false
+        const names = [...renamedTo, ...changes.create.filter(c => c !== field).map(c => c.name)]
+        if (!names.length) return false
         const def = createFieldQuery(field), at = def.indexOf(' CHECK(')
         // text in single quotes is a value, not a column name ('source' as a string doesn't name the column source)
         const check = at < 0 ? '' : def.slice(at).replace(/'(?:[^']|'')*'/g, "''")
-        return renamedTo.some(n => new RegExp(`(^|[^\\w])${n.replace(/[^\w]/g, '\\$&')}([^\\w]|$)`).test(check))
+        return names.some(n => new RegExp(`(^|[^\\w])${n.replace(/[^\w]/g, '\\$&')}(?!\\s*\\()([^\\w]|$)`, 'i').test(check))
     }
     const createStatements = [] as [string, string | undefined][]
     const createdTempNames = [] as string[]
@@ -116,7 +119,7 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
         else {
             logs.push(`✔ Field Added - ${tableName}.${field.name}`)
 
-            if (checkNamesRenamed(field)) {
+            if (checkNamesNewColumn(field)) {
                 needsTableChange = true
                 continue
             }
