@@ -390,7 +390,7 @@ function rekeyPlan(table: TableData, lastTable: TableData, liveOthers: TableData
     }
     const keyNames = [...new Set(refs.filter(r => r.onDelete).map(r => r.target))]
     if (!keyNames.length) return undefined
-    const refuse = (why: string) => { throw new Error(`Table ${table.name} - this change rebuilds the table (SQLite can't make it in place), and ${why}. Do it in two deploys.`) }
+    const refuse = (why: string) => { throw new Error(`Table ${table.name} - this change rebuilds the table (SQLite can't make it in place), and ${why}. Do it in three deploys: remove that onUpdate, make this change, then put it back.`) }
     const involved = refs.filter(r => keyNames.includes(r.target))
     const intPk = (f?: TableFieldData) => !!f && !!f.primary && /^int/i.test(String(f.sqlType))
     const keys = keyNames.map(name => {

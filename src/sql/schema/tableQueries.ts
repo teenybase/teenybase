@@ -242,7 +242,8 @@ export function migrateTableQuery(table: TableData, existingFields: string, keep
             // all new integer keys end up below every existing key and every value that references it, and are distinct
             ...intKeys.map(k => `CREATE TABLE ${minName} AS SELECT (SELECT min(v) FROM (${[`SELECT min(${k.name}) AS v FROM ${x}`, ...k.children.map(c => `SELECT min(${c.column}) FROM ${c.table}`)].join(' UNION ALL ')})) AS m, (SELECT min(${k.name}) FROM ${x}) AS lo;`),
             ...rekey.detach.flatMap((d, i) => [
-                `CREATE TABLE ${detachKept(i)} AS SELECT rowid AS r, ${d.columns.join(', ')} FROM ${d.table};`,
+                // positional names only (rid, v0, v1...): a user column named like an alias would otherwise be shadowed
+                `CREATE TABLE ${detachKept(i)} AS SELECT rowid AS rid, ${d.columns.map((c, j) => `${c} AS v${j}`).join(', ')} FROM ${d.table};`,
                 ...d.triggersDrop.map(s => s.trim().replace(/;?$/, ';')),
             ]),
             'PRAGMA ignore_check_constraints=ON;',
@@ -253,7 +254,7 @@ export function migrateTableQuery(table: TableData, existingFields: string, keep
         ].join('\n')
         rekeyAfter = rekey.detach.flatMap((d, i) => [
             // a correlated subquery, not UPDATE ... FROM with an alias that a table could be named
-            `UPDATE ${d.table} SET ${d.columns.map(c => `${c} = (SELECT ${detachKept(i)}.${c} FROM ${detachKept(i)} WHERE ${detachKept(i)}.r = ${d.table}.rowid)`).join(', ')} WHERE rowid IN (SELECT r FROM ${detachKept(i)});`,
+            `UPDATE ${d.table} SET ${d.columns.map((c, j) => `${c} = (SELECT ${detachKept(i)}.v${j} FROM ${detachKept(i)} WHERE ${detachKept(i)}.rid = ${d.table}.rowid)`).join(', ')} WHERE rowid IN (SELECT rid FROM ${detachKept(i)});`,
             `DROP TABLE ${detachKept(i)};`,
             ...d.triggersCreate.map(s => s.trim().replace(/;?$/, ';')),
         ]).join('\n')

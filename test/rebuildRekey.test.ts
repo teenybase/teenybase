@@ -162,3 +162,16 @@ it('a BLOB key referenced with ON DELETE CASCADE keeps its children (a BLOB is r
     expect(rows(d, `SELECT id, hex(fid) AS fid FROM parts ORDER BY id`)).toEqual([{id: 'a', fid: '0102'}, {id: 'b', fid: '0304'}])
     expect(rows(d, `SELECT hex(id) AS id, typeof(id) AS t FROM files ORDER BY id`)).toEqual([{id: '0102', t: 'blob'}, {id: '0304', t: 'blob'}])
 })
+
+it('a referencing column named like the set-aside copy\'s own columns (r, rid, v0) keeps its values with an integer key', () => {
+    const intId = {name: 'id', type: 'integer', sqlType: 'integer', primary: true}
+    const c = (codeType: 'text' | 'integer') => S([
+        {name: 'parents', fields: [intId, {...text('code'), type: codeType === 'text' ? 'text' : 'integer', sqlType: codeType}], extensions: [{name: 'rules'}]},
+        {name: 'kids', fields: [textId, ...['r', 'rid', 'v0'].map(n => ({name: n, type: 'relation', sqlType: 'integer', foreignKey: {table: 'parents', column: 'id', onDelete: 'CASCADE', onUpdate: 'CASCADE'}}))], extensions: [{name: 'rules'}]},
+    ])
+    const d = new DatabaseSync(':memory:')
+    apply(d, c('text'))
+    d.exec(`INSERT INTO parents (id, code) VALUES (1, '1'), (2, '2'), (3, '3'); INSERT INTO kids (id, r, rid, v0) VALUES ('a', 3, 2, 1), ('b', 3, 3, 3), ('c', 1, 1, 2)`)
+    apply(d, c('integer'), c('text'))
+    expect(rows(d, `SELECT id, r, rid, v0 FROM kids ORDER BY id`)).toEqual([{id: 'a', r: 3, rid: 2, v0: 1}, {id: 'b', r: 3, rid: 3, v0: 3}, {id: 'c', r: 1, rid: 1, v0: 2}])
+})
