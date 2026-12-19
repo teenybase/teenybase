@@ -36,6 +36,10 @@ Error messages and fixes for the teenybase CLI, local development, deploys to Cl
 
 **`… this change rebuilds the table (SQLite can't make it in place), and <table>.<field> (ON UPDATE …) is itself referenced by <other>`** (or `… is that table's INTEGER PRIMARY KEY`) — A change SQLite can't make in place (a column's type, a constraint, a default) rebuilds the table. When other tables reference it with `onDelete` (CASCADE, SET NULL, SET DEFAULT), teenybase moves the referenced keys out of the way before dropping the old table, so those rows are kept, and sets aside referencing columns that have an `onUpdate` action. It can't set aside a column that another table references in turn, or one that is its table's INTEGER PRIMARY KEY: remove that `onUpdate` for one deploy, make the change, then put it back. Up to 0.1.6 any such rebuild was refused (0.1.6) or deleted the referencing rows (0.1.5 and earlier).
 
+**`… this change rebuilds the table …, and the referenced column <col> is removed by it`** — other tables still reference a column this change removes. Move those references to another column in one deploy, then remove the column in the next.
+
+**`… <table> has columns named rowid, oid and _rowid_, so its rows can't be told apart`** — the rebuild needs one of SQLite's names for the row id, and that table uses all three as column names. Rename one of them first.
+
 **`Field <table>:<col> - Field cannot be dropped - trigger <name> still uses it`** (or `an index still uses it`) — the column is removed but a trigger or index in the config still names it. Change or remove the trigger or index in the same change.
 
 **`no such column: <name>` while a migration renames a column and adds another whose `check` names it** (teenybase 0.1.5 and earlier) — the added column was created before the rename. From 0.1.6 such a column is created by a table rebuild after the renames. On an older version, add the `check` in a second deploy after the rename.
