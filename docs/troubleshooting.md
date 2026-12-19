@@ -36,6 +36,8 @@ Error messages and fixes for the teenybase CLI, local development, deploys to Cl
 
 **`… this change rebuilds the table (SQLite can't make it in place), and <table>.<field>, which references it, is renamed in the same deploy. Do it in two deploys.`** — A change SQLite can't make in place (a column's type, a constraint, a default) rebuilds the table. When other tables reference it with `onDelete` (CASCADE, SET NULL, SET DEFAULT), teenybase moves the referenced keys out of the way before dropping the old table, so those rows are kept. It can't when a referencing table or field is renamed in the same deploy (or when a referencing column with `onUpdate` is itself referenced by another table): rename first, then make the change. Up to 0.1.6 any such rebuild was refused (0.1.6) or deleted the referencing rows (0.1.5 and earlier).
 
+**`Field <table>:<col> - Field cannot be dropped - trigger <name> still uses it`** (or `an index still uses it`) — the column is removed but a trigger or index in the config still names it. Change or remove the trigger or index in the same change.
+
 **`no such column: <name>` while a migration renames a column and adds another whose `check` names it** (teenybase 0.1.5 and earlier) — the added column was created before the rename. From 0.1.6 such a column is created by a table rebuild after the renames. On an older version, add the `check` in a second deploy after the rename.
 
 **`No databases found in wrangler config`** — Add a D1 binding to wrangler.jsonc:

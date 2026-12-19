@@ -42,6 +42,16 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
     const renamedFieldNames = {} as any; // this is not used right now.
     let needsTableChange = false
 
+    // A dropped column still named by a trigger or index in the next config: SQLite's DROP COLUMN refuses that, but a
+    // rebuild would create the trigger anyway and every later write that fires it would fail. Refused the same way.
+    const namesColumn = (sql: string, name: string) => new RegExp(`(^|[^\\w])${name.replace(/[^\w]/g, '\\$&')}(?!\\s*\\()([^\\w]|$)`, 'i').test(sql.replace(/'(?:[^']|'')*'/g, "''"))
+    for (const field of changes.drop) {
+        const trig = (table.triggers ?? []).find(t => namesColumn(createTriggerQuery(table, t), field.name))
+        if (trig) throw new Error(`Field ${tableName}:${field.name} - Field cannot be dropped - trigger ${trig.name} still uses it (change or remove the trigger in the same change)`)
+        const idx = (table.indexes ?? []).find(i => namesColumn(createIndexQuery(table, i), field.name))
+        if (idx) throw new Error(`Field ${tableName}:${field.name} - Field cannot be dropped - an index still uses it (change or remove the index in the same change)`)
+    }
+
     // deleted fields. Held back until `needsTableChange` is final (like the added columns below): a rebuild leaves
     // the dropped columns out anyway, and a DROP COLUMN run first can fail on triggers that still name the column
     // (the full-text index's) or be the only statement wiped along with others.

@@ -4,6 +4,9 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ## Unreleased
 
+### Breaking
+
+- Dropping a column that a configured trigger or index still uses is refused when the migration is generated (`Field <table>:<col> - Field cannot be dropped - trigger <name> still uses it`). A plain `DROP COLUMN` already failed on it; when the change also rebuilt the table, the migration went through and every later write that fired the trigger failed. Change or remove the trigger or index in the same change.
 ### Changed
 
 - A migration that drops a column while adding another of the same type in the same table (or drops a table while creating one with the same fields) now says so in its log, with the fix: if it is a rename, set `lastName` to keep the data. Renaming without `lastName` drops the old column and its data.

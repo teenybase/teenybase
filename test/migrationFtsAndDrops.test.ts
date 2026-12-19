@@ -87,3 +87,17 @@ describe('a likely rename without lastName is pointed out', () => {
         expect(logs(S([T('posts', [txt('title')])]), S([T('notes', [txt('title')])]))).toMatch(/Table notes is dropped with its rows, and posts is created with the same fields/)
     })
 })
+
+it('a dropped column that a trigger still uses is refused (a rebuild would leave a trigger that breaks every update)', () => {
+    const trig = {name: 'touch', event: 'UPDATE', seq: 'AFTER', body: {q: 'UPDATE items SET note = new.code WHERE id = new.id AND note IS NULL'}}
+    const a = S([T('items', [txt('code', {unique: true}), txt('note')], {triggers: [trig]})])
+    const b = S([T('items', [txt('note')], {triggers: [trig]})])
+    expect(() => generateMigrations(clone(b), clone(a))).toThrow(/Field items:code - Field cannot be dropped - trigger touch still uses it/)
+    // removing the trigger in the same change works
+    const d = new DatabaseSync(':memory:')
+    apply(d, a)
+    d.exec(`INSERT INTO items (id, code, note) VALUES ('i1', 'c', NULL)`)
+    apply(d, S([T('items', [txt('note')])]), a)
+    d.exec(`UPDATE items SET note = 'x' WHERE id = 'i1'`)
+    expect(rows(d, `SELECT id, note FROM items`)).toEqual([{id: 'i1', note: 'x'}])
+})
