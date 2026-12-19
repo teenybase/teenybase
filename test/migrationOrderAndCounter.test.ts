@@ -79,3 +79,18 @@ it('renaming a table in a change that also rebuilds it drops the old full-text i
     // a new table with the old name and full-text search can be created again
     apply(d, S([...(t('memos', 'integer') as any).tables, ...(t('notes', 'text') as any).tables]), t('memos', 'integer'))
 })
+
+it('making a column notNull with a default fills the rows where it is NULL with the default', () => {
+    const d = new DatabaseSync(':memory:')
+    const t = (required: boolean) => S([T('items', [{name: 'status', type: 'text', sqlType: 'text', ...(required ? {notNull: true, default: "'open'"} : {})}, {name: 'n', type: 'text', sqlType: 'text'}])])
+    apply(d, t(false))
+    d.exec(`INSERT INTO items (id, status, n) VALUES ('i1', NULL, 'a'), ('i2', 'done', 'b')`)
+    apply(d, t(true), t(false))
+    expect(rows(d, `SELECT id, status FROM items ORDER BY id`)).toEqual([{id: 'i1', status: 'open'}, {id: 'i2', status: 'done'}])
+    // a notNull column without a default still fails on such rows, loudly, as before
+    const d2 = new DatabaseSync(':memory:')
+    const u = (required: boolean) => S([T('items', [{name: 'status', type: 'text', sqlType: 'text', ...(required ? {notNull: true} : {})}])])
+    apply(d2, u(false))
+    d2.exec(`INSERT INTO items (id, status) VALUES ('i1', NULL)`)
+    expect(() => apply(d2, u(true), u(false))).toThrow(/NOT NULL constraint failed/)
+})

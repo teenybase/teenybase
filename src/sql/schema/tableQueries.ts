@@ -10,6 +10,11 @@ function buildSql(q?: SQLLiteral|SQLQuery|string){
     return (q||typeof q === 'string')? logSQLQuery(literalToQuery(typeof q === 'string' ? {q} : q, false)) : undefined
 }
 
+/** The SQL of a field's default (as in its DEFAULT clause), or undefined. */
+export function fieldDefaultSql(field: TableFieldData) {
+    return buildSql(field.default)
+}
+
 export function createFieldQuery(opts: TableFieldData): string {
     const def = buildSql(opts.default)
     if(opts.notNull) {
@@ -186,7 +191,7 @@ export interface RekeyPlan {
     detach: {table: string, column: string, triggersDrop: string[], triggersCreate: string[]}[]
 }
 
-export function migrateTableQuery(table: TableData, existingFields: string, keepSequence = false, rekey?: RekeyPlan) {
+export function migrateTableQuery(table: TableData, existingFields: string, keepSequence = false, rekey?: RekeyPlan, selectFields = existingFields) {
     // If foreign key constraints are enabled, disable them using PRAGMA foreign_keys=OFF.
     // Start a transaction.
     // Remember the format of all indexes, triggers, and views associated with table X. This information will be needed in step 8 below. One way to do this is to run a query like the following: SELECT type, sql FROM sqlite_schema WHERE tbl_name='X'.
@@ -261,7 +266,7 @@ export function migrateTableQuery(table: TableData, existingFields: string, keep
         ${createTable.sql}
         ${createTable.sqlIndexes}
         INSERT INTO ${table.name} (${existingFields})
-         SELECT ${existingFields} FROM ${keptName};
+         SELECT ${selectFields} FROM ${keptName};
         DROP TABLE ${keptName};
         ${rekeyAfter}
         ${seqRestore}

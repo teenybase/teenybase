@@ -4,7 +4,7 @@ import {
     createFieldQuery, createFts5Query,
     createIndexQuery,
     createTriggerQuery, dropIndexQuery, dropTriggerQuery,
-    migrateTableQuery, RekeyPlan,
+    migrateTableQuery, RekeyPlan, fieldDefaultSql,
     sqliteSupportedColumnAdd
 } from "./tableQueries";
 import {tableDataSchema} from '../../types/zod/tableDataSchema';
@@ -237,9 +237,17 @@ export function alterTable([table, lastTable, changes]: AlterTable, others: Tabl
         // fields except the newly added ones
         const existingFields = table.fields.map(f => f.name).filter(f => !changes.create.find(f1 => f1.name === f))
         const fieldsStr = existingFields.join(', ')
+        // a column that becomes NOT NULL and has a default: rows where it is NULL get the default (as Django, Rails,
+        // Prisma and Atlas do) instead of failing the migration
+        const selectStr = existingFields.map(name => {
+            const f = table.fields.find(x => x.name === name)!
+            const last = lastTable2.fields.find(x => x.name === name)
+            const def = f.notNull && !last?.notNull ? fieldDefaultSql(f) : undefined
+            return def && def.toUpperCase() !== 'NULL' ? `coalesce(${name}, ${def}) AS ${name}` : name
+        }).join(', ')
 
         const bothAutoIncrement = table.fields.some(f => f.autoIncrement) && lastTable.fields.some(f => f.autoIncrement)
-        statements.push([migrateTableQuery(table, fieldsStr, bothAutoIncrement, rekey), migrateTableQuery(lastTable2, fieldsStr, bothAutoIncrement)])
+        statements.push([migrateTableQuery(table, fieldsStr, bothAutoIncrement, rekey, selectStr), migrateTableQuery(lastTable2, fieldsStr, bothAutoIncrement)])
         if (rekey) logs.push(`⚠ Re-keyed during the rebuild so referencing rows are kept - ${tableName}`)
 
         logs.push(`⚠ Recreate Table with new schema - ${tableName}`)
