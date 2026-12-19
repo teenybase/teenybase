@@ -46,6 +46,17 @@ export function generateMigrations(nextConfig: DatabaseSettings, lastConfig: Par
     // the table first would run that reference's ON DELETE action (deleting or emptying the rows) or fail the foreign
     // key check, so every table is changed first and the tables are dropped last (validation already refuses a config
     // where another table takes a dropped table's name).
+    // Order by references, else keep the config order: a table that others reference goes before them (it is renamed,
+    // or its columns are, before they are rebuilt against the new names), and a table that stops referencing another
+    // goes before that one (the reference is gone before the referenced column is dropped). Dropped tables go
+    // referencing-first, so no drop runs into a reference that is about to go too.
+    const alters = orderByReferences(changes.alter, (a, b) => {
+        const [next, last] = a, [bNext, bLast] = b
+        if (next.fields.some(f => f.foreignKey?.table === bNext.name)) return 'after'
+        const dropsRef = last.fields.some(f => f.foreignKey?.table === bLast.name) && !next.fields.some(f => f.foreignKey?.table === bNext.name)
+        return dropsRef ? 'before' : undefined
+    })
+    const drops = orderByReferences(changes.drop, (a, b) => a.fields.some(f => f.foreignKey?.table === b.name) ? 'before' : undefined)
     const alter = (item: typeof changes.alter[number]) => ({
         name: name('alter', item[0]),
         ...alterTable(item, others(item[0]), lastOthers(item[1]))
@@ -55,8 +66,8 @@ export function generateMigrations(nextConfig: DatabaseSettings, lastConfig: Par
             name: name('create', item),
             ...createTable(item, others(item))
         })),
-        ...changes.alter.map(alter),
-        ...changes.drop.map(item => ({
+        ...alters.map(alter),
+        ...drops.map(item => ({
             name: name('drop', item),
             ...dropTable(item, others(item))
         })),
@@ -79,4 +90,27 @@ export function generateMigrations(nextConfig: DatabaseSettings, lastConfig: Par
     }
 
     return {migrations, config, extraLogs, changes}
+}
+
+/**
+ * A stable topological order: `rel(a, b)` says whether `a` must come 'before' or 'after' `b` (or doesn't care). Items
+ * without a constraint keep their order; a cycle keeps the remaining items in their original order.
+ */
+function orderByReferences<T>(items: T[], rel: (a: T, b: T) => 'before' | 'after' | undefined): T[] {
+    const n = items.length
+    const after = items.map(() => new Set<number>()) // after[i] = items that must come before i
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+        if (i === j) continue
+        const r = rel(items[i], items[j])
+        if (r === 'after') after[i].add(j)
+        else if (r === 'before') after[j].add(i)
+    }
+    const out: T[] = [], done = new Set<number>()
+    while (out.length < n) {
+        let next = -1
+        for (let i = 0; i < n; i++) if (!done.has(i) && [...after[i]].every(j => done.has(j))) { next = i; break }
+        if (next < 0) next = [...Array(n).keys()].find(i => !done.has(i))! // a cycle: keep the config order
+        done.add(next); out.push(items[next])
+    }
+    return out
 }

@@ -94,3 +94,54 @@ it('making a column notNull with a default fills the rows where it is NULL with 
     d2.exec(`INSERT INTO items (id, status) VALUES ('i1', NULL)`)
     expect(() => apply(d2, u(true), u(false))).toThrow(/NOT NULL constraint failed/)
 })
+
+describe('table changes run in reference order, whatever order the config lists the tables in', () => {
+    const txt = (name: string, extra: any = {}) => ({name, type: 'text', sqlType: 'text', ...extra})
+    const int = (name: string) => ({name, type: 'integer', sqlType: 'integer'})
+    const rel = (name: string, table: string, column = 'id') => ({name, type: 'relation', sqlType: 'text', foreignKey: {table, column}})
+    it('a referencing table rebuilt while the table it references is renamed', () => {
+        for (const rev of [false, true]) {
+            const a = [T('c', [rel('p', 'projects'), txt('n')]), T('projects', [])]
+            const b = [T('c', [rel('p', 'projs'), int('n')]), {...T('projs', []), lastName: 'projects', r2Base: 'projects'}]
+            const s0 = S(rev ? [...a].reverse() : a), s1 = S(rev ? [...b].reverse() : b)
+            const d = new DatabaseSync(':memory:')
+            apply(d, s0)
+            d.exec(`INSERT INTO projects (id) VALUES ('p1'); INSERT INTO c (id, p, n) VALUES ('c1', 'p1', '3')`)
+            apply(d, s1, s0)
+            expect(rows(d, `SELECT id, p, n FROM c`)).toEqual([{id: 'c1', p: 'p1', n: 3}])
+        }
+    })
+    it('a referencing table moved to a column renamed in the same deploy', () => {
+        const pairs = [[[T('c', [rel('pk', 'p', 'code')]), T('p', [txt('code', {unique: true})])], [T('c', [rel('pk', 'p', 'slug')]), T('p', [txt('slug', {lastName: 'code', unique: true})])]]]
+        for (const rev of [false, true]) for (const [a, b] of pairs) {
+            const s0 = S(rev ? [...a].reverse() : a), s1 = S(rev ? [...b].reverse() : b)
+            const d = new DatabaseSync(':memory:')
+            apply(d, s0)
+            d.exec(`INSERT INTO p (id, code) VALUES ('p1', 'A'); INSERT INTO c (id, pk) VALUES ('c1', 'A')`)
+            apply(d, s1, s0)
+            expect(rows(d, `SELECT id, pk FROM c`)).toEqual([{id: 'c1', pk: 'A'}])
+        }
+    })
+    it('a referenced column dropped while the reference to it is removed', () => {
+        for (const rev of [false, true]) {
+            const a = [T('p', [txt('code', {unique: true}), txt('n')]), T('c', [rel('pk', 'p', 'code')])], b = [T('p', [txt('n')]), T('c', [txt('pk')])]
+            const s0 = S(rev ? [...a].reverse() : a), s1 = S(rev ? [...b].reverse() : b)
+            const d = new DatabaseSync(':memory:')
+            apply(d, s0)
+            d.exec(`INSERT INTO p (id, code, n) VALUES ('p1', 'A', 'x'); INSERT INTO c (id, pk) VALUES ('c1', 'A')`)
+            apply(d, s1, s0)
+            expect(rows(d, `SELECT id, pk FROM c`)).toEqual([{id: 'c1', pk: 'A'}])
+        }
+    })
+    it('dropping a table and the table that references it together', () => {
+        for (const rev of [false, true]) {
+            const a = [T('p', []), T('c', [rel('pid', 'p')]), T('keep', [])]
+            const s0 = S(rev ? [...a].reverse() : a)
+            const d = new DatabaseSync(':memory:')
+            apply(d, s0)
+            d.exec(`INSERT INTO p (id) VALUES ('p1'); INSERT INTO c (id, pid) VALUES ('c1', 'p1')`)
+            apply(d, S([T('keep', [])]), s0)
+            expect(rows(d, `SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('p', 'c')`)).toEqual([])
+        }
+    })
+})
