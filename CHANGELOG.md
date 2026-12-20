@@ -2,15 +2,35 @@
 
 All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) with the usual 0.x caveat that minor versions may break the API.
 
+## 0.1.8 - 2026-12-20
+
+### Breaking
+
+- A multipart request with a form field like `@filePayload[file]` is a 400 that says how to send files. Before, the field was ignored and the record was saved without its file, with a 200. `docs/recipes.md` showed this form; the working one is `@filePayload`, with `"@filePayload.0"` as the field's value.
+
+### Changed
+
+- Stored file names have 128 random bits instead of 40. The download route checks no rules, so the name is what keeps a file private, and an upload that got a name already in use replaced that file. Files already stored keep their names.
+- `teeny deploy --local` and `exec --local` no longer use a dev server that belongs to another project: they say so and use this project's local database. Before, the migrations went to whatever teenybase server was on port 8787, and could be applied to the other project's database. A server that doesn't say whose it is (started with `wrangler dev` or an older teenybase) is still used, with a warning.
+
+### Fixed
+
+- Two `teeny dev` servers in one folder no longer overwrite and delete each other's temporary config files.
+- A migration that failed partway through rebuilding a referenced table could leave CHECK constraints switched off in the database, as D1 rolls back the changes but not the setting. It is now reset.
+- `deploy --remote` names the safety check that can stop a rebuild of a referenced table, also when the Worker hides the error (`RESPOND_WITH_ERRORS` off). Before, it was a plain 400.
+- Docs: how to connect an R2 bucket ([File storage](docs/config-reference.md#file-storage); new projects have a note in `src/index.ts`), and the correct upload form and download path.
+- A stored file with a long name can be referenced from another record (`allowMultipleFileRef`). Before, it was refused as an invalid file name.
+
 ## 0.1.7 - 2026-12-19
 
 ### Breaking
 
 - Dropping a column that a configured trigger still uses (as `new.col`, `old.col`, `<table>.col` or in `updateOf`) or an index still uses is refused when the migration is generated (`Field <table>:<col> - Field cannot be dropped - trigger <name> still uses it`). A plain `DROP COLUMN` already failed on it; when the change also rebuilt the table, the migration went through and every later write that fired the trigger failed. Change or remove the trigger or index in the same change.
+
 ### Changed
 
 - A migration that drops a column while adding another of the same type in the same table (or drops a table while creating one with the same fields) now says so in its log, with the fix: if it is a rename, set `lastName` to keep the data. Renaming without `lastName` drops the old column and its data.
-- A schema change that rebuilds a table (a column's type, a constraint, a default) now works when other tables reference it with `onDelete: 'CASCADE'`, `'SET NULL'` or `'SET DEFAULT'`, in one deploy, keeping every referencing row. 0.1.6 refused it (three deploys were needed). Before the old table is dropped, the referenced keys are moved to values nothing references, so the drop runs no action; the rows go back with their keys, and a reference that is really broken still fails the migration. Referencing columns with an `onUpdate` action are set aside and put back, without firing their table's triggers; referencing tables changed in the same deploy (renamed, columns added or dropped, triggers changed) are handled as they are at that point. Still refused, with a message saying what to do: a referencing column with `onUpdate` that another table references in turn, or that is its table's INTEGER PRIMARY KEY (a one-to-one table); a referenced column that the same change removes; a referencing table with columns named all of `rowid`, `oid` and `_rowid_`. Keys of every type are handled (text, integer, REAL, BLOB). As a last check, if a referencing value still matched a key after that (only possible with unusual bytes written through raw SQL), the migration stops before the drop with `re-key: <table>.<col> still matches a key of <table>` and rolls back, so nothing is deleted. Integer keys at the very ends of the 64-bit range can make the migration fail with `datatype mismatch` (it rolls back; nothing is lost).
+- A schema change that rebuilds a table (a column's type, a constraint, a default) now works when other tables reference it with `onDelete: 'CASCADE'`, `'SET NULL'` or `'SET DEFAULT'`, in one deploy, keeping every referencing row. 0.1.6 refused it (three deploys were needed). Before the old table is dropped, the referenced keys are moved to values nothing references, so the drop runs no action; the rows go back with their keys, and a reference that is really broken still fails the migration. Referencing columns with an `onUpdate` action are set aside and put back, without firing their table's triggers; referencing tables changed in the same deploy (renamed, dropped, columns added or dropped, triggers changed) are handled as they are at that point. Still refused, with a message saying what to do: a referencing column with `onUpdate` that another table references in turn, or that is its table's INTEGER PRIMARY KEY (a one-to-one table); a referenced column that the same change removes; a referencing table with columns named all of `rowid`, `oid` and `_rowid_`. Keys of every type are handled (text, integer, REAL, BLOB). As a last check, if a referencing value still matched a key after that (only possible with unusual bytes written through raw SQL), the migration stops before the drop with `re-key: <table>.<col> still matches a key of <table>` and rolls back, so nothing is deleted. Integer keys at the very ends of the 64-bit range can make the migration fail with `datatype mismatch` (it rolls back; nothing is lost).
 
 ### Fixed
 
