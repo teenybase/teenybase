@@ -14,6 +14,8 @@ export interface $CloudflareBindings {
      * statement (`data.input`). Never enable in production.
      */
     RESPOND_WITH_QUERY_LOG?: string | boolean;
+    /** set by `teeny dev` only: names the project folder the server runs for */
+    TEENY_DEV_PROJECT?: string
     /**
      * Debug flag, off unless set to `true` / `"true"` / `"1"`. Adds error details (`data`, zod
      * `issues`, raw error messages) to error responses. Never enable in production.

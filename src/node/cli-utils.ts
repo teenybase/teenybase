@@ -16,7 +16,7 @@ import dotenv from 'dotenv'
 import {parse as jsoncParse, modify as jsoncModify, applyEdits as jsoncApplyEdits} from 'jsonc-parser'
 import {URL} from 'url'
 import {generateMigrations, nextUserIndex} from '../sql/schema/generateMigrations'
-import {jsonGuardMessages} from '../sql/schema/alterTable'
+import {guardMessages} from '../sql/schema/alterTable'
 import {jsonStringify} from '../utils/string'
 import {databaseSettingsSchema} from '../types/zod/databaseSettingsSchema'
 import {assertNoHiddenFullTextSearchFields, assertTablesHaveAccessPolicy} from '../types/config/tableAccessPolicy'
@@ -428,6 +428,11 @@ export class CliContext{
         return path.join(this.root, localPersist)
     }
 
+    /** Names this project folder to its own dev server (a hash, as the health route is public). See {@link fetchWorker}. */
+    get devProject(){
+        return crypto.createHash('sha256').update(fs.realpathSync(this.root)).digest('hex').slice(0, 16)
+    }
+
     /** Set by `--temporary` once the temporary account is known (see prepareTemporaryAccount). */
     temporaryAccount: TemporaryAccountInfo | undefined
     /** The database_id in the wrangler config was replaced in this run before deploying (prepareTemporaryAccount). */
@@ -555,6 +560,8 @@ export class CliContext{
         // @ts-expect-error check in next version, type mismatch between undici and cloudflare workers, but should be compatible
         return await w.fetch(input, init as any) as any
     }
+    /** see {@link fetchWorker} */
+    warnedUnknownServer = false
     private _stopping = false
     async stopLocal(){
         if(!this.localWorker || this._stopping) return
@@ -566,23 +573,26 @@ export class CliContext{
         this.removeCustomTsconfig(LOCAL_WORKER_SNAPSHOT)
     }
 
+    // With the process id: two dev servers in one folder must not share these, as each deletes its own when it stops
+    private tempConfigPath = (suffix: string) => path.join(this.root, '.teeny', `.tmp.config.${suffix}.${process.pid}.json`)
+    private tempTsconfigPath = (suffix: string) => path.join(this.root, `.tmp.tsconfig.${suffix}.${process.pid}.json`)
+
     /**
      * Write the settings snapshot that `virtual:teenybase` resolves to for the worker built with
      * the matching {@link createCustomTsconfigForWorker} suffix. Rewriting it while `wrangler dev`
      * runs makes wrangler rebuild and reload the worker with the new settings.
      */
     writeWorkerConfigSnapshot(config: DatabaseSettings, suffix: string): string {
-        const tempConfigDir = path.join(this.root, '.teeny')
-        const tempConfigPath = path.join(tempConfigDir, `.tmp.config.${suffix}.json`)
-        if (!fs.existsSync(tempConfigDir)) fs.mkdirSync(tempConfigDir, {recursive: true})
+        const tempConfigPath = this.tempConfigPath(suffix)
+        fs.mkdirSync(path.dirname(tempConfigPath), {recursive: true})
         writeFileAtomic(tempConfigPath, JSON.stringify(config, null, 2))
         return tempConfigPath
     }
 
     createCustomTsconfigForWorker(config: DatabaseSettings, suffix = 'worker'){
-        const tempConfigPath = path.join(this.root, '.teeny', `.tmp.config.${suffix}.json`)
+        const tempConfigPath = this.tempConfigPath(suffix)
 
-        const tsconfigPath = path.join(this.root, `.tmp.tsconfig.${suffix}.json`)
+        const tsconfigPath = this.tempTsconfigPath(suffix)
         const currentTsconfig = path.join(this.root, this.wranglerConfig.config.config.tsConfig || 'tsconfig.json')
         const currentTsconfigContent: any = fs.existsSync(currentTsconfig) ? parseJSONC(fs.readFileSync(currentTsconfig, 'utf-8')) : {}
         const customTsconfigContent = {
@@ -602,10 +612,10 @@ export class CliContext{
     }
 
     removeCustomTsconfig(suffix: string){
-        const tsconfigPath = path.join(this.root, `.tmp.tsconfig.${suffix}.json`)
+        const tsconfigPath = this.tempTsconfigPath(suffix)
         if(fs.existsSync(tsconfigPath))
         fs.unlinkSync(tsconfigPath)
-        const tempConfigPath = path.join(this.root, '.teeny', `.tmp.config.${suffix}.json`)
+        const tempConfigPath = this.tempConfigPath(suffix)
         if(fs.existsSync(tempConfigPath))
         fs.unlinkSync(tempConfigPath)
     }
@@ -847,7 +857,14 @@ export async function fetchWorker(c: CliContext, fPath: string, reqOptions?: Req
                 })
                 if (r.ok) {
                     const json = await r.json() as any
-                    if (json?.status === 'ok') {
+                    if (json?.status === 'ok' && json.devProject && json.devProject !== c.devProject) {
+                        portInUseByOther = true
+                        c.logger.info(`Port ${c.devServerPort} is in use by the dev server of another project${json.appName ? ` (${json.appName})` : ''}, so it is not used`)
+                    } else if (json?.status === 'ok') {
+                        if (!json.devProject && !c.warnedUnknownServer) {
+                            c.warnedUnknownServer = true
+                            c.logger.warn(`Using the server on port ${c.devServerPort}. It doesn't say which project it belongs to (it wasn't started with this version's \`teeny dev\`): if it isn't this one's, stop it or set TEENY_DEV_PORT to another port`)
+                        }
                         devServerRunning = true
                         c.logger.debug(`Dev server is running at ${apiRoute}${json.appName ? ` (${json.appName})` : ''}`)
                     } else {
@@ -1983,7 +2000,7 @@ export async function migrateAndDeploy(c: CliContext, clean: boolean, doMigrate:
                         ).catch((e: any) => {
                             // The worker hides SQL errors unless RESPOND_WITH_ERRORS is on, so name the checks that can stop this migration
                             // (only for an answered 400: after a timeout the migration may have been applied)
-                            const checks = e instanceof WorkerFetchError && e.status === 400 ? (newMigrations ?? []).flatMap(m => jsonGuardMessages(m.sql)) : []
+                            const checks = e instanceof WorkerFetchError && e.status === 400 ? (newMigrations ?? []).flatMap(m => guardMessages(m.sql)) : []
                             if (checks.length) e.message += `\nPossible cause, nothing was changed:\n${checks.map(m => '  - ' + m).join('\n')}`
                             throw e
                         })

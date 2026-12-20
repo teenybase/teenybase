@@ -169,6 +169,7 @@ import config from 'virtual:teenybase'
 type Env = $Env & {Bindings: CloudflareBindings}
 
 const app = teenyHono<Env>(async (c) => {
+    // For fields with type 'file', add an R2 bucket to wrangler.jsonc and pass it as the fourth argument: c.env.PRIMARY_R2
     const db = new $Database(c, config, new D1Adapter(c.env.PRIMARY_DB))
     db.extensions.push(new OpenApiExtension(db, true))
     db.extensions.push(new PocketUIExtension(db))

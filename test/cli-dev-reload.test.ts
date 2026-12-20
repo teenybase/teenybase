@@ -1,7 +1,7 @@
 /**
  * `teeny dev` keeps the worker's config snapshot in sync with .local-persist/config.json.
  *
- * The dev worker is bundled from `.teeny/.tmp.config.dev.json` (`virtual:teenybase`). `deploy --local`
+ * The dev worker is bundled from `.teeny/.tmp.config.dev.<pid>.json` (`virtual:teenybase`). `deploy --local`
  * rewrites .local-persist/config.json after applying migrations, often through the running dev
  * server; `teeny dev` must then rewrite the snapshot so wrangler reloads the worker with the new
  * tables (wrangler watches the snapshot because it is part of the bundle).
@@ -66,7 +66,7 @@ function writeLocalConfigRaw(content: string) {
     fs.renameSync(tmp, configPath)
 }
 
-const snapshotPath = () => path.join(projectDir, '.teeny', '.tmp.config.dev.json')
+const snapshotPath = (pid = devProcess!.pid) => path.join(projectDir, '.teeny', `.tmp.config.dev.${pid}.json`)
 const snapshotTables = () => (JSON.parse(fs.readFileSync(snapshotPath(), 'utf8')).tables as {name: string}[]).map(t => t.name)
 
 async function waitFor(check: () => boolean, timeoutMs: number, what: string) {
@@ -184,6 +184,26 @@ describe('teeny dev follows deploy --local', () => {
         expect(snapshotTables()).toEqual(['items', 'notes'])
         expect(devProcess!.exitCode).toBeNull()
     }, 30_000)
+
+    posixOnly('a second dev server in the same folder has its own files, and stopping it leaves the first one\'s', async () => {
+        applyLocalConfig(['items', 'notes']) // the previous test left an invalid config
+        let log = ''
+        const second = spawn(process.execPath, [teenyBin, 'dev'], {cwd: projectDir, env: {...env(), TEENY_DEV_PORT: '8797'}, stdio: ['ignore', 'pipe', 'pipe']})
+        second.stdout!.on('data', d => { log += d })
+        try {
+            await waitFor(() => /fake wrangler dev ready/.test(log), 60_000, 'the second teeny dev to start')
+            wranglerPids.unshift(Number(/ready pid=(\d+)/.exec(log)![1])) // for the teardown; the first one's stays last
+            expect(fs.existsSync(snapshotPath(second.pid))).toBe(true)
+        } finally {
+            const exited = new Promise(resolve => second.once('exit', resolve))
+            second.kill('SIGTERM')
+            await exited
+        }
+        expect(fs.existsSync(snapshotPath(second.pid))).toBe(false)
+        expect(fs.existsSync(snapshotPath())).toBe(true)
+        expect(fs.existsSync(path.join(projectDir, `.tmp.tsconfig.dev.${devProcess!.pid}.json`))).toBe(true)
+        expect(devLog).toMatch(/--var=TEENY_DEV_PROJECT:[0-9a-f]{16}"/)
+    }, 90_000)
 
     posixOnly('stops wrangler and removes the snapshot when only the teeny pid gets SIGINT', async () => {
         const wranglerPid = wranglerPids[wranglerPids.length - 1]

@@ -398,6 +398,7 @@ cli
                 `--persist-to=${c.localPersistPath}`,
                 `--port=${c.devServerPort}`,
                 `--tsconfig=${tsconfigPath}`,
+                `--var=TEENY_DEV_PROJECT:${c.devProject}`,
             ]
             // Allow overriding the workerd inspector port (default 9229) to run multiple dev servers
             if (process.env.TEENY_INSPECTOR_PORT) {

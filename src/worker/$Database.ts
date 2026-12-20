@@ -1036,7 +1036,7 @@ export class $Database<T extends $Env = $Env> extends $DatabaseRawImpl/*<T>*/{
     private readonly storage?: R2Bucket
 
     private get bucket() {
-        if (!this.storage) throw new HTTPException(500, {message: 'No bucket provided'});
+        if (!this.storage) throw new HTTPException(500, {message: 'No bucket provided: pass an R2 bucket binding to new $Database(...) as the fourth argument'});
         return this.storage
     }
 
@@ -1194,6 +1194,8 @@ export class $Database<T extends $Env = $Env> extends $DatabaseRawImpl/*<T>*/{
                 timestamp: Date.now(),
                 version: this.settings.version,
                 appName: this.settings.appName,
+                // only set by `teeny dev`, so that the CLI can tell this project's server from another one's
+                devProject: this.c.env.TEENY_DEV_PROJECT,
             }
         },
         zod: ()=>({
@@ -1208,6 +1210,7 @@ export class $Database<T extends $Env = $Env> extends $DatabaseRawImpl/*<T>*/{
                             timestamp: z.number(),
                             version: z.number().optional(),
                             appName: z.string().optional(),
+                            devProject: z.string().optional(),
                         }),
                     }},
                 }
