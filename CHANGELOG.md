@@ -6,11 +6,11 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Breaking
 
-- A multipart request with a form field like `@filePayload[file]` is a 400 that says how to send files. Before, the field was ignored and the record was saved without its file, with a 200. `docs/recipes.md` showed this form; the working one is `@filePayload`, with `"@filePayload.0"` as the field's value.
+- A form request (multipart or urlencoded) with a field like `@filePayload[file]` is a 400 that says how to send files. Before, the field was ignored and the record was saved without its file, with a 200. `docs/recipes.md` showed this form; the working one is `@filePayload`, with `"@filePayload.0"` as the field's value.
+- Stored file names have 128 random bits instead of 40: an upload returns names like `photo_3f9c0a…(32 hex characters).png` instead of `photo_3f9c0a12b4.png`, so code that parses or limits their length needs a look. The download route checks no rules, so the name is what keeps a file private, and an upload that got a name already in use replaced that file. Files already stored keep their names.
 
 ### Changed
 
-- Stored file names have 128 random bits instead of 40. The download route checks no rules, so the name is what keeps a file private, and an upload that got a name already in use replaced that file. Files already stored keep their names.
 - `teeny deploy --local` and `exec --local` no longer use a dev server that belongs to another project: they say so and use this project's local database. Before, the migrations went to whatever teenybase server was on port 8787, and could be applied to the other project's database. A server that doesn't say whose it is (started with `wrangler dev` or an older teenybase) is still used, with a warning.
 
 ### Fixed

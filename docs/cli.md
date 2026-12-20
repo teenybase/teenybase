@@ -109,7 +109,7 @@ teeny deploy --temporary --yes    # deploy to a temporary Cloudflare account (no
 4. Sets up the database and applies migrations through the worker. If the new deployment isn't serving yet, it waits and retries for up to about a minute: setup on 401/403/404 or a network error, the migrations request only on 401/403/404 (a timeout could mean it was applied)
 5. Deploys the full config
 
-Migrations are applied through the worker's admin API (`/api/v1/setup-db`, `/api/v1/migrations`): the internal local worker (or your running `teeny dev` server) with `--local`, the deployed worker with `--remote`. With `--local`, `.local-persist/config.json` is only updated after the migrations are applied, so a failed or cancelled run leaves the local database and config unchanged.
+Migrations are applied through the worker's admin API (`/api/v1/setup-db`, `/api/v1/migrations`): the internal local worker (or this project's running `teeny dev` server) with `--local`, the deployed worker with `--remote`. Which server `--local` uses: `teeny dev` and the internal worker say which project folder they run for. A server of another project on the port is not used (the command says so and uses this project's local database); a server that doesn't say (started with `wrangler dev` directly, or by teenybase 0.1.7 or older) is used, with a warning, so stop it or set `TEENY_DEV_PORT` if it isn't this project's. With `--local`, `.local-persist/config.json` is only updated after the migrations are applied, so a failed or cancelled run leaves the local database and config unchanged.
 
 If the final `wrangler deploy` fails after the migrations were applied, the command exits 1. The database is already migrated; fix the error and run `teeny deploy --remote` again to redeploy the worker.
 
@@ -165,7 +165,7 @@ teeny dev
 
 **Prerequisite:** Run `teeny deploy --local` first to set up the local database.
 
-Leave `dev` running while you change `teenybase.ts`: each successful `teeny deploy --local` (which applies its migrations through the running dev server when it finds one) updates `.local-persist/config.json`, and `dev` reloads the worker with the new config within a second or two ("Local config changed (deploy --local), reloading the dev server..."). No restart needed.
+Leave `dev` running while you change `teenybase.ts`: each successful `teeny deploy --local` (which applies its migrations through this project's running dev server when it finds one) updates `.local-persist/config.json`, and `dev` reloads the worker with the new config within a second or two ("Local config changed (deploy --local), reloading the dev server..."). No restart needed.
 
 **Environment variables:**
 - `TEENY_DEV_PORT` — override dev server port (default: 8787)

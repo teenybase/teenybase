@@ -543,6 +543,8 @@ export class CliContext{
             bundle: true,
             persistTo: this.localPersistPath,
             logLevel: this.devServerLogLevel,
+            // like `teeny dev`, so another project's CLI run at the same time doesn't use this server
+            vars: {TEENY_DEV_PROJECT: this.devProject},
             experimental: {
                 disableExperimentalWarning: true,
             },

@@ -893,7 +893,7 @@ Built on SQLite FTS5. Enables fast text search across specified columns.
 
 ## File storage
 
-Fields with `type: 'file'` keep the file in an R2 bucket and its stored name in the column. Without a bucket, uploads and downloads answer `500 No bucket provided`.
+Fields with `type: 'file'` keep the file in an R2 bucket and its stored name in the column. Without a bucket, an upload answers `400 Failed to run insert query` and a download `500 Failed to get file`; the Worker's log says `No bucket provided`.
 
 1. Add the bucket to `wrangler.jsonc`:
 
