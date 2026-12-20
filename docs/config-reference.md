@@ -891,6 +891,28 @@ Built on SQLite FTS5. Enables fast text search across specified columns.
 
 ---
 
+## File storage
+
+Fields with `type: 'file'` keep the file in an R2 bucket and its stored name in the column. Without a bucket, uploads and downloads answer `500 No bucket provided`.
+
+1. Add the bucket to `wrangler.jsonc`:
+
+   ```jsonc
+   "r2_buckets": [{"binding": "PRIMARY_R2", "bucket_name": "<your-bucket-name>"}]
+   ```
+
+2. Pass it to `$Database` as the fourth argument, in `src/index.ts`:
+
+   ```typescript
+   const db = new $Database(c, config, new D1Adapter(c.env.PRIMARY_DB), c.env.PRIMARY_R2)
+   ```
+
+3. Run `npx wrangler types --env-interface CloudflareBindings`, so that TypeScript knows `c.env.PRIMARY_R2`.
+
+Create the bucket with `npx wrangler r2 bucket create <your-bucket-name>` before the first `deploy --remote`; local development needs nothing more. To upload and download files, see [File Uploads](frontend-guide.md#file-uploads).
+
+The download route (`/api/v1/files/...`) checks no rules: anyone who has a file's link can open it. The stored name has 128 random bits (40 for files stored before 0.1.8), so it can't be guessed. To check access yourself, use `teenyHono`'s `beforeRoute` hook or serve the file from a route of your own.
+
 ## Email Configuration
 
 Required for password reset, email verification and email code login.

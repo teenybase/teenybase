@@ -447,7 +447,7 @@ const deletedPosts = await response.json()
 
 ## File Uploads
 
-Fields with `type: 'file'` accept file uploads via `multipart/form-data`.
+Fields with `type: 'file'` accept file uploads via `multipart/form-data`. The Worker needs an R2 bucket, see [File storage](config-reference.md#file-storage).
 
 Form values arrive as text. Number and yes/no fields convert text that is a number (`"5"`) or `true`/`false`/`1`/`0`; an empty field is NULL and other text is a 400. A checkbox without a `value` sends `"on"`, which is a 400: give it `value="true"`.
 
@@ -497,12 +497,14 @@ formData.append('@jsonPayload', JSON.stringify({
 Files are served at:
 
 ```
-GET /api/v1/files/{table}/{recordId}/{field}
+GET /api/v1/files/{table}/{recordId}/{value of the file field}
 ```
+
+The route checks no rules: anyone who has the link can open the file.
 
 ```javascript
 // Get the file URL from a record
-const fileUrl = `${API.replace('/api/v1', '')}/api/v1/files/users/${record.id}/avatar`
+const fileUrl = `${API.replace('/api/v1', '')}/api/v1/files/users/${record.id}/${record.avatar}`
 
 // Use in an <img> tag
 <img src={fileUrl} alt="Avatar" />

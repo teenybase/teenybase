@@ -15,7 +15,7 @@ For JavaScript examples of every operation, see the [Frontend Guide](frontend-gu
 | `/settings` | GET | Database settings (admin) |
 | `/setup-db` | POST | Initialize database (superadmin) |
 | `/migrations` | GET/POST | List or apply migrations (superadmin) |
-| `/files/{table}/{rid}/{path}` | GET | Download file from R2 |
+| `/files/{table}/{rid}/{path}` | GET | Download a file from R2. `{path}` is the value of the file field. Checks no rules |
 | `/action/{name}` | POST | Execute an action |
 | `/auth/logout` | POST | Clear the auth cookie (top-level; distinct from per-table `/table/{t}/auth/logout`) |
 | `/explain/*` | GET | Admin dry-run for any API route. Requires admin auth + `RESPOND_WITH_QUERY_LOG` env var enabled. Routes the path under `/explain/` as if executing but in `dryRunMode`, returning `{logs, result}` where `logs` is the captured SQL/storage actions. Used by `teeny exec --explain`. |

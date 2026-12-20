@@ -12,8 +12,8 @@ license: Apache-2.0
 
 Migrations are generated: `teenybase.ts` is the source of truth, the CLI diffs it against what was last applied and writes the SQL. Never write or edit files in `migrations/` by hand: `deploy` and `generate` reset the folder from the database first (`--clean`, on by default), so hand edits are discarded. Always run the CLI as `npx teenybase` (not `npx teeny`, an unrelated package).
 
-
 **Renaming keeps data only with `lastName`.** To rename a column, set `lastName: '<old name>'` on the field; for a table, `lastName` and `r2Base: '<old name>'` on the table. Deploy, then remove `lastName`. A renamed column or table without `lastName` is dropped with its data and created again empty.
+
 ## Local
 
 ```bash

@@ -371,25 +371,29 @@ Upload images with metadata, serve them back, and auto-clean storage on delete.
 
 ### Upload a file
 
-Files are uploaded via multipart/form-data. Use `@filePayload` for the actual file and `@jsonPayload` for the record data.
+Files are uploaded via multipart/form-data. Send the file as `@filePayload` and the record as `@jsonPayload`, where `@filePayload.0` puts the first file into a field (`@filePayload.1` the second, and so on). The Worker needs an R2 bucket, see [File storage](config-reference.md#file-storage).
 
 ```bash
 curl -X POST http://localhost:8787/api/v1/table/images/insert \
   -H 'Authorization: Bearer <token>' \
-  -F '@jsonPayload={"values":{"owner_id":"USER_ID","title":"Sunset"}};type=application/json' \
-  -F '@filePayload[file]=@/path/to/sunset.jpg'
+  -F '@jsonPayload={"values":{"owner_id":"USER_ID","title":"Sunset","file":"@filePayload.0"}}' \
+  -F '@filePayload=@/path/to/sunset.jpg'
 ```
+
+The field then holds the name the file is stored under: the cleaned file name with a random part, like `sunset_3f9c….jpg`.
 
 ### Download a file
 
 ```
-GET http://localhost:8787/api/v1/files/<table>/<record_id>/<field_name>/<file_name>
+GET http://localhost:8787/api/v1/files/<table>/<record_id>/<value of the file field>
 ```
 
 Example:
 ```
-http://localhost:8787/api/v1/files/images/abc123/file/sunset.jpg
+http://localhost:8787/api/v1/files/images/abc123/sunset_3f9c….jpg
 ```
+
+This route checks no rules: anyone who has the link can open the file.
 
 ### Delete (auto-cleans R2)
 
@@ -1001,7 +1005,7 @@ jobs:
 | Edit (by ID) | POST | `/api/v1/table/{name}/edit/{id}` |
 | Delete | POST | `/api/v1/table/{name}/delete` |
 | Call action | POST | `/api/v1/action/{name}` |
-| Download file | GET | `/api/v1/files/{table}/{id}/{field}/{filename}` |
+| Download file | GET | `/api/v1/files/{table}/{id}/{value of the file field}` |
 
 ---
 
