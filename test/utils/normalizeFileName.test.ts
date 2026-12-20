@@ -75,6 +75,17 @@ describe('normalizeFileName', () => {
         expect(res.slice(0, 5)).toMatch(/^[0-9a-f]{5}$/)
     })
 
+    test('stored names have 128 random bits, and come back unchanged as a reference', () => {
+        for (const name of ['photo.png', 'a.png', 'x'.repeat(300) + '.jpg', 'x'.repeat(92) + ' y z.jpg', 'Año Nuevo 2026.PDF', 'noext']) {
+            const stored = normalizeFileName(name)
+            expect(stored).toMatch(/^[a-z0-9_]+_[0-9a-f]{32}\.\w+$/)
+            expect(normalizeFileName(stored, '')).toBe(stored)
+            expect(normalizeFileName(name)).not.toBe(stored)
+        }
+        // stored before 0.1.8
+        expect(normalizeFileName('photo_0123456789.png', '')).toBe('photo_0123456789.png')
+    })
+
     // Direct Snakecase coverage — W-bug
     test('Snakecase: empty input', () => expect(Snakecase('')).toBe(''))
     // Empty return is intentional: matches change-case upstream, and `normalizeFileName`

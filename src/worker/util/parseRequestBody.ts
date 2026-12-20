@@ -26,6 +26,9 @@ export async function _parseRequestBody<T = Record<string, any>>(req: Context['r
     }
     if (cType === 'multipart/form-data' || cType === 'application/x-www-form-urlencoded') {
         const body = await parseFormData(req, {all: true, dot: true})
+        // it would be dropped, and the record saved without its file
+        const unknownFile = Object.keys(body).find(k => k.startsWith(MultipartFilesKey + '['))
+        if (unknownFile) throw new HTTPException(400, {message: `Unknown form field ${unknownFile}. Send files as ${MultipartFilesKey} and refer to them in the values: "${MultipartFilesKey}.0" is the first one`})
         if (body[MultipartJsonKey]) {
             let json = body[MultipartJsonKey] as string | string[]
             delete body[MultipartJsonKey]

@@ -1,7 +1,15 @@
 import {randomString} from '../../security/random'
 
-const maxFileNameLength = 100 - 7 // 7 is for random string
+const maxFileNameLength = 100 - 7
+// 128 random bits: the download route checks no rules, so the name is what keeps a file from being guessed, and a
+// name that was used before would replace that file.
+const randomLength = 32
+/**
+ * The name a file is stored under: the cleaned name, `_` and a random part. With `suffix` '' a stored name comes back
+ * unchanged, which is how references to stored files are checked.
+ */
 export function normalizeFileName(name: string, suffix?: string){
+    const maxLength = suffix === '' ? maxFileNameLength + 1 + randomLength : maxFileNameLength
     const parts = name.split('.')
     const originalExt = parts.length > 1 ? parts.pop()! : ''
     let cleanExt = originalExt.replace(/[^\w\.\*\-_\+\=\#]+/g, '')
@@ -9,10 +17,10 @@ export function normalizeFileName(name: string, suffix?: string){
     let cleanName = Snakecase(parts.join('.').replace(/[^a-zA-Z0-9_\.]/g, '_'))
     if(cleanName.length < 3) {
         cleanName += randomString(5)
-    }else if(cleanName.length > maxFileNameLength){
-        cleanName = cleanName.substring(0, maxFileNameLength)
+    }else if(cleanName.length > maxLength){
+        cleanName = cleanName.substring(0, maxLength).replace(/_+$/, '')
     }
-    return `${cleanName}${suffix ?? ('_'+randomString(10))}.${cleanExt}`
+    return `${cleanName}${suffix ?? ('_'+randomString(randomLength))}.${cleanExt}`
 }
 
 // ────────────────────────────────────────────────────────────────────────────

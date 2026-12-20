@@ -130,7 +130,7 @@ describe('file fields through an RPC bucket', () => {
         const res = await call('table/files/insert', {method: 'POST', body: insertForm({path: '/rpc/', name: 'RPC file'}, file)})
         expect(res.status).toBe(200)
         const [row] = await res.json() as {id: string, file: string}[]
-        expect(row.file).toMatch(/^note_[a-z0-9]{10}\.txt$/)
+        expect(row.file).toMatch(/^note_[0-9a-f]{32}\.txt$/)
 
         const key = 'files/' + row.file
         const [put] = await controls()._calls(key)
@@ -142,6 +142,17 @@ describe('file fields through an RPC bucket', () => {
         // writeHttpMetadata() over RPC fills a copy; these come from httpMetadata instead.
         expect(download.headers.get('content-type')).toBe('text/plain; charset=utf-8')
         expect(download.headers.get('cache-control')).toBe('public, max-age=31536000')
+    })
+
+    it('refuses a file under a form field it would ignore, and saves nothing', async () => {
+        const data = new FormData()
+        data.append('@filePayload[file]', new File(['x'], 'lost.txt'))
+        data.append('@jsonPayload', JSON.stringify({values: {path: '/rpc/', name: 'Lost file'}}))
+        const res = await call('table/files/insert', {method: 'POST', body: data})
+        expect(res.status).toBe(400)
+        expect((await res.json() as {message: string}).message).toMatch(/Unknown form field @filePayload\[file\]\. Send files as @filePayload/)
+        const list = await call(`table/files/select?where=${encodeURIComponent(`name == 'Lost file'`)}`)
+        expect(await list.json()).toEqual([])
     })
 
     it('a failed cleanup does not replace the error that caused it', async () => {

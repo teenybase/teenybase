@@ -385,7 +385,7 @@ test('insert file', async () => {
     expect(rid.length).toEqual('NPH_VLntSPKZnsM-tlUXRw'.length)
     delete json[0].id
     const f = json[0].file
-    expect(f).toMatch(/test_[a-z0-9]{10}\.txt/)
+    expect(f).toMatch(/test_[0-9a-f]{32}\.txt/)
     delete json[0].file
     expect(json).toEqual([{
         "path":"test","name":"Test file",
@@ -444,7 +444,7 @@ test('insert multiple files', async () => {
         expect(rid.length).toEqual('NPH_VLntSPKZnsM-tlUXRw'.length)
         delete js.id
         const f = js.file
-        expect(f).toMatch(/test_[a-z0-9]{10}\.txt/)
+        expect(f).toMatch(/test_[0-9a-f]{32}\.txt/)
         delete js.file
         expect(js).toEqual({
             "path":`test${i}`,"name":`Test file ${i+1}`,
@@ -488,7 +488,7 @@ test('insert and update, remove file', async () => {
     const rid = json2[0].id
     expect(rid.length).toEqual('NPH_VLntSPKZnsM-tlUXRw'.length)
     const f = json2[0].file
-    expect(f).toMatch(/test_[a-z0-9]{10}\.txt/)
+    expect(f).toMatch(/test_[0-9a-f]{32}\.txt/)
     delete json2[0].id
     delete json2[0].file
     expect(json2).toEqual([{
@@ -550,7 +550,7 @@ test('insert and delete file', async () => {
     const rid = json2[0].id
     expect(rid.length).toEqual('NPH_VLntSPKZnsM-tlUXRw'.length)
     const f = json2[0].file
-    expect(f).toMatch(/test_[a-z0-9]{10}\.txt/)
+    expect(f).toMatch(/test_[0-9a-f]{32}\.txt/)
     expect(f).toEqual(json[0].file)
     delete json2[0].id
     delete json2[0].file
