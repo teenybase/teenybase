@@ -125,6 +125,10 @@ export class MigrationHelperRaw<T extends $DatabaseRaw = $DatabaseRaw>{
         try {
             await this.db.rawSQLTransaction(prepared).run()
         }catch (e){
+            // D1 rolls the batch back, but not its pragmas: a rebuild that failed while it had CHECK constraints switched
+            // off would leave them off for this database
+            if (prepared.some(q => /ignore_check_constraints\s*=\s*ON/i.test(q.q)))
+                await this.db.rawSQL({q: 'PRAGMA ignore_check_constraints=OFF', v: []}).run().catch(() => undefined)
             throw e??new Error('Failed to apply migrations')
         }
         return names

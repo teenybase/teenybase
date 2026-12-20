@@ -368,8 +368,8 @@ export function jsonValidGuard(table: string, column: string): [string, string |
 }
 
 /** The messages of the {@link jsonValidGuard} checks in a migration's SQL. */
-export function jsonGuardMessages(sql: string): string[] {
-    return [...sql.matchAll(/CREATE TABLE _teeny_json_check_\w+ \(v TEXT CONSTRAINT "([^"]+)"/g)].map(m => m[1]!)
+export function guardMessages(sql: string): string[] {
+    return [...sql.matchAll(/CREATE TABLE (?:_teeny_json_check_\w+ \(v TEXT|\w+_chk \(v INTEGER) CONSTRAINT "([^"]+)"/g)].map(m => m[1]!)
 }
 
 /**
