@@ -1,0 +1,518 @@
+<!doctype html>
+<html lang="en"<!--HTML_ATTRS-->>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#fcfcfb">
+<!--HEAD_META-->
+<link rel="preload" href="/fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/Newsreader-Italic.woff2" as="font" type="font/woff2" crossorigin>
+<!--JSON_LD-->
+<!--HEAD_SCRIPT-->
+<style>
+@font-face{font-family:Inter;src:url(/fonts/Inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+@font-face{font-family:Newsreader;src:url(/fonts/Newsreader-Italic.woff2) format("woff2");font-style:italic;font-weight:400 500;font-display:swap}
+:root{
+  --sans:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --serif:Newsreader,Georgia,"Times New Roman",serif;
+  --mono:ui-monospace,"SF Mono",Menlo,Consolas,"Liberation Mono",monospace;
+  --page:#fcfcfb;--ink:#1d1d20;--text:#45454a;--muted:#8b8b90;--rule:#e7e7e4;--soft:#f4f4f2;
+  /* the one accent; the design switcher (or the --final build) picks it */
+  --accent:#3b82f6;
+  /* the accent as text on white: darker, so yellow stays readable */
+  --accent-ink:color-mix(in srgb,var(--accent) 62%,#1d1d20);
+  --accent-soft:color-mix(in srgb,var(--accent) 9%,white);
+  --col:620px;--wide:1000px;
+  /* card surfaces: a transparent ring (works on any background) plus a hairline drop, instead of a 1px border used for depth */
+  --ring:0 0 0 1px rgb(0 0 0 / .075);
+  --lift:0 1px 2px rgb(0 0 0 / .04);
+  --lift-hover:0 2px 4px rgb(0 0 0 / .04),0 8px 20px -12px rgb(0 0 0 / .22);
+}
+html[data-accent="orange"]{--accent:#f48120}
+html[data-accent="yellow"]{--accent:#f5c84c;--accent-ink:color-mix(in srgb,var(--accent) 45%,#1d1d20)}
+*{box-sizing:border-box}
+html{color-scheme:light;-webkit-text-size-adjust:100%;scroll-padding-top:24px}
+body{margin:0;background:var(--page);color:var(--text);font:15.5px/1.62 var(--sans);font-feature-settings:"cv11","ss01";-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:underline;text-decoration-color:#c9c9c6;text-underline-offset:3px;text-decoration-thickness:1px}
+a:hover{text-decoration-color:var(--ink)}
+a,button{-webkit-tap-highlight-color:transparent}
+.skip{position:absolute;left:12px;top:-60px;z-index:50;padding:8px 12px;border-radius:8px;background:var(--ink);color:#fff;text-decoration:none;font-size:14px}
+.skip:focus{top:12px}
+em,.serif{font-family:var(--serif);font-style:italic;font-weight:400;font-size:1.06em;letter-spacing:-.005em}
+strong,b{color:var(--ink);font-weight:550}
+code,.chip{font:13px/1.4 var(--mono);color:var(--ink)}
+.chip{padding:1px 6px;border:1px solid var(--rule);border-radius:5px;background:#fff;white-space:nowrap}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ── layout A, "toc": a sticky contents column on the left, one reading column, figures wider ── */
+.layout{display:grid;grid-template-columns:minmax(24px,1fr) 190px 56px var(--col) minmax(24px,calc(var(--wide) - var(--col))) minmax(24px,1fr)}
+.toc{grid-column:2;position:sticky;top:0;align-self:start;height:100vh;padding:58px 0 40px;font-size:13.5px;line-height:1.95}
+.toc a{display:block;color:var(--muted);text-decoration:none}
+.toc a:hover,.toc a[aria-current="true"]{color:var(--ink)}
+.toc .brand{color:var(--ink);font-weight:600;margin-bottom:2px}
+.toc .gap{height:22px}
+main{grid-column:4/6;min-width:0;padding:56px 0 0}
+main>*,section>*{max-width:var(--col)}
+main>section,main>.intro{max-width:none}
+.intro>*{max-width:var(--col)}
+main>.wide,section>.wide{max-width:var(--wide)}
+.topnav{display:none}
+@media (max-width:1180px){
+  .layout{grid-template-columns:1fr min(var(--col),calc(100% - 40px)) 1fr}
+  .toc{display:none}
+  main{grid-column:2}
+  main>.wide,section>.wide{max-width:none;margin-left:calc((min(var(--col),100vw - 40px) - min(var(--wide),100vw - 24px))/2);width:min(var(--wide),calc(100vw - 24px))}
+}
+
+/* ── every layout except "toc": a top bar (logo, Docs, GitHub, npm) and one centred column ── */
+html:not([data-layout="toc"]){scroll-padding-top:72px}
+html:not([data-layout="toc"]) .topnav{display:flex;position:sticky;top:0;z-index:20;align-items:center;justify-content:space-between;gap:16px;height:56px;padding:0 max(20px,calc((100vw - var(--wide))/2));background:color-mix(in srgb,var(--page) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--rule);font-size:14px}
+.topnav .logo{color:var(--ink);font-weight:650;font-size:16px;letter-spacing:-.01em;text-decoration:none}
+.topnav nav{display:flex;align-items:center;gap:22px}
+.topnav nav a{color:var(--text);text-decoration:none}
+.topnav nav a:hover{color:var(--ink)}
+.topnav .cta{display:none;padding:6px 13px;border-radius:8px;background:var(--ink);color:#fff!important;font-weight:550}
+.topnav .cta:hover{background:color-mix(in srgb,var(--ink) 85%,var(--accent))}
+html:not([data-layout="toc"]):not([data-layout="nav"]) .topnav .cta{display:inline-block}
+html:not([data-layout="toc"]) .layout{grid-template-columns:1fr min(var(--wide),calc(100% - 40px)) 1fr}
+html:not([data-layout="toc"]) .toc,html:not([data-layout="toc"]) .top{display:none}
+html:not([data-layout="toc"]) main{grid-column:2;padding-top:72px}
+html:not([data-layout="toc"]) main>.wide,html:not([data-layout="toc"]) section>.wide{max-width:var(--wide);margin-left:0;width:auto}
+html:not([data-layout="toc"]) h1{margin-top:0;font-size:clamp(38px,6.2vw,64px);line-height:1.04;letter-spacing:-.035em}
+html:not([data-layout="toc"]) .lede{font-size:18.5px}
+@media (max-width:560px){.topnav nav{gap:14px}.topnav nav a[href*="npmjs"]{display:none}}
+
+/* ── layout B, "nav": the centred column, a big headline ── */
+html[data-layout="nav"] .intro,html[data-layout="nav"] main>section{max-width:none}
+html[data-layout="nav"] .intro>*,html[data-layout="nav"] section>*{max-width:720px}
+html[data-layout="nav"] h1{max-width:880px!important}
+html[data-layout="nav"] .lede{max-width:680px}
+
+/* ── layout C, "split": headline left, the ways to start in a card on the right, the figure full width below ── */
+.tryhero{display:none}
+html[data-layout="split"]{--wide:1120px}
+html[data-layout="split"] .intro{max-width:none;display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);column-gap:56px;align-items:start}
+html[data-layout="split"] .intro>*{grid-column:1;max-width:none}
+html[data-layout="split"] .intro .paths{display:none}
+html[data-layout="split"] .tryhero{display:block;grid-column:2;grid-row:1/span 8;align-self:center;padding:16px 16px 14px;border-radius:14px;background:#fff;box-shadow:0 0 0 1px var(--rule),0 18px 40px -24px color-mix(in srgb,var(--accent) 55%,#0000);position:relative;overflow:hidden}
+html[data-layout="split"] .tryhero::before{content:"";position:absolute;inset:0 0 auto;height:3px;background:var(--accent)}
+.tryhero-h{display:flex;justify-content:space-between;align-items:baseline;margin:2px 2px 0;font-size:14px}
+.tryhero-h span{color:var(--muted);font-size:13px}
+.tryhero .tabs{margin-top:12px}
+html[data-layout="split"] h1{font-size:clamp(36px,5vw,58px)}
+html[data-layout="split"] main>section{max-width:none}
+html[data-layout="split"] section>*{max-width:720px}
+html[data-layout="split"] .herofig{margin-top:64px}
+html[data-layout="split"] #quickstart [data-try="try"]{display:none}
+@media (max-width:960px){
+  html[data-layout="split"] .intro{display:block}
+  html[data-layout="split"] .tryhero{margin-top:28px}
+}
+
+/* ── layout D, "rail": editorial, each section's heading in a sticky margin to the left of it ── */
+html[data-layout="rail"]{--wide:1120px}
+html[data-layout="rail"] .intro{max-width:none}
+html[data-layout="rail"] .intro>*{max-width:760px}
+html[data-layout="rail"] h1{max-width:960px!important;font-size:clamp(40px,6.6vw,72px)}
+html[data-layout="rail"] main>section{max-width:none;display:grid;grid-template-columns:200px minmax(0,1fr);column-gap:56px;margin-top:0;padding:72px 0 8px;border-top:1px solid var(--rule)}
+html[data-layout="rail"] .herofig{margin-bottom:72px}
+html[data-layout="rail"] section>*{grid-column:2;max-width:760px}
+html[data-layout="rail"] section>.wide{max-width:none}
+html[data-layout="rail"] section>.h{grid-column:1;grid-row:1/span 30;align-self:start;position:sticky;top:84px;flex-direction:column;align-items:flex-start;gap:4px}
+html[data-layout="rail"] section>.h::after{display:none}
+html[data-layout="rail"] section>.h .n{order:-1;color:var(--accent-ink);font-size:20px}
+html[data-layout="rail"] section>.h h2{font-size:19px}
+html[data-layout="rail"] section>.h+p{margin-top:0}
+html[data-layout="rail"] section>.h+p:first-of-type{font-size:17px;color:var(--ink)}
+@media (max-width:900px){
+  html[data-layout="rail"] main>section{display:block;padding-top:56px}
+  html[data-layout="rail"] section>.h{position:static;margin-bottom:10px}
+}
+
+/* ── layout E, "bands": centred type, each section on its own full-width tinted band ── */
+html[data-layout="bands"] main{padding-top:88px}
+html[data-layout="bands"] .intro{max-width:none;text-align:center}
+html[data-layout="bands"] .intro>*{max-width:760px;margin-left:auto;margin-right:auto}
+html[data-layout="bands"] h1{max-width:900px!important;font-size:clamp(40px,6.6vw,72px)}
+html[data-layout="bands"] h1 em{color:var(--accent-ink)}
+html[data-layout="bands"] .paths{text-align:left}
+html[data-layout="bands"] .meta{justify-content:center}
+html[data-layout="bands"] .herofig{margin-top:56px;padding:40px 0 56px;background:var(--accent-soft);box-shadow:0 0 0 100vmax var(--accent-soft);clip-path:inset(0 -100vmax)}
+html[data-layout="bands"] .herofig .hv .iso-plate{box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 22%,var(--rule)),0 24px 48px -32px color-mix(in srgb,var(--accent) 60%,#0000)!important}
+html[data-layout="bands"] main>section{max-width:none;margin-top:0;padding:88px 0;--band:var(--page);background:var(--band);box-shadow:0 0 0 100vmax var(--band);clip-path:inset(0 -100vmax)}
+html[data-layout="bands"] main>section:nth-of-type(even){--band:#f3f3f0}
+html[data-layout="bands"] main>section#rules{--band:color-mix(in srgb,var(--accent) 6%,white)}
+html[data-layout="bands"] section>*{max-width:720px;margin-left:auto;margin-right:auto}
+html[data-layout="bands"] section>.wide{max-width:var(--wide);margin-left:auto;margin-right:auto}
+html[data-layout="bands"] section>.h{flex-direction:column;gap:10px}
+html[data-layout="bands"] section>.h::after{display:none}
+html[data-layout="bands"] section>.h .n{order:-1;font:600 12px/1 var(--sans);letter-spacing:.06em;padding:5px 9px;border-radius:99px;background:var(--accent-soft);color:var(--accent-ink);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 30%,transparent)}
+html[data-layout="bands"] section>.h h2{font-size:clamp(24px,3vw,32px);letter-spacing:-.025em}
+html[data-layout="bands"] section>.h+p{text-align:center;font-size:16.5px}
+html[data-layout="bands"] section .tabs{margin-left:auto;margin-right:auto}
+html[data-layout="bands"] footer{margin-top:0}
+
+/* ── layout F, "cards": a grey page, every section a white card ── */
+html[data-layout="cards"]{--page:#f2f2ef;--wide:1080px}
+html[data-layout="cards"] .intro{max-width:none;padding:8px 0 0}
+html[data-layout="cards"] .intro>*{max-width:760px}
+html[data-layout="cards"] h1{max-width:920px!important}
+html[data-layout="cards"] h1 em{color:var(--accent-ink)}
+html[data-layout="cards"] .herofig{margin-top:44px;padding:14px;border-radius:22px;background:#fff;box-shadow:0 0 0 1px var(--rule)}
+html[data-layout="cards"] .herofig .hv .iso-plate{box-shadow:none!important}
+html[data-layout="cards"] main>section{max-width:none;margin-top:16px;padding:40px 44px 44px;border-radius:22px;background:#fff;box-shadow:0 0 0 1px var(--rule),0 1px 2px #0000000a}
+html[data-layout="cards"] section>*{max-width:740px}
+html[data-layout="cards"] section>.wide{max-width:none}
+html[data-layout="cards"] section>.h::after{display:none}
+html[data-layout="cards"] section>.h{justify-content:space-between}
+html[data-layout="cards"] section>.h .n{font:600 12px/1 var(--sans);letter-spacing:.06em;padding:5px 9px;border-radius:99px;background:var(--accent-soft);color:var(--accent-ink)}
+html[data-layout="cards"] section>.h h2{font-size:24px;letter-spacing:-.022em}
+html[data-layout="cards"] .case{border:0;background:var(--soft)}
+html[data-layout="cards"] .case:nth-child(3n+1){background:var(--accent-soft)}
+html[data-layout="cards"] .cmd,html[data-layout="cards"] .code,html[data-layout="cards"] .install,html[data-layout="cards"] .links a{background:#fcfcfb}
+html[data-layout="cards"] .install{border:0;background:var(--soft)}
+html[data-layout="cards"] footer{margin-top:40px;border-top:0}
+@media (max-width:640px){html[data-layout="cards"] main>section{padding:28px 20px 30px;border-radius:16px}}
+
+/* ── header ── */
+.top{display:flex;align-items:baseline;justify-content:space-between;gap:16px;font-size:14px}
+.top .name{color:var(--ink);font-weight:600;white-space:nowrap}
+.top .name span{color:var(--muted);font-weight:400}
+.top nav{display:flex;gap:18px;color:var(--muted)}
+.top nav a{text-decoration:none}
+.top nav a:hover{color:var(--ink)}
+h1{margin:44px 0 0;color:var(--ink);font-size:clamp(30px,4.4vw,42px);line-height:1.1;font-weight:600;letter-spacing:-.028em;text-wrap:balance}
+h1 em{font-size:1.1em;letter-spacing:-.01em}
+.lede{margin:18px 0 0;font-size:17px;line-height:1.55;color:var(--text);text-wrap:pretty}
+.paths{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:30px 0 0}
+.path{display:block;padding:14px 16px 15px;border-radius:12px;background:#fff;box-shadow:var(--ring),var(--lift);text-decoration:none;transition:box-shadow .2s,transform .2s}
+.path:hover{box-shadow:var(--ring),var(--lift-hover)}
+.path:active{transform:scale(.99)}
+.path b{display:flex;justify-content:space-between;color:var(--ink);font-weight:550;font-size:15px}
+.path b::after{content:"→";font-weight:400;transition:transform .2s}
+.path:hover b::after{transform:translateX(2px)}
+.path span{display:block;margin-top:3px;font-size:13.5px;line-height:1.45;color:var(--muted)}
+.path code{font-size:12.5px;color:var(--text)}
+/* the recommended path: one accent ring and a faint tint, no second border inside the rounded corner */
+.path.primary{background:color-mix(in srgb,var(--accent) 4%,white);box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 55%,transparent),var(--lift)}
+.path.primary:hover{box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 70%,transparent),var(--lift-hover)}
+.meta{margin:16px 0 0;font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;column-gap:8px}
+.meta span{white-space:nowrap}
+.meta span+span::before{content:"·";margin-right:8px;color:#c4c4c0}
+@media (max-width:560px){.paths{grid-template-columns:1fr}.top .name span{display:none}.meta{flex-direction:column}.meta span+span::before{display:none}}
+
+/* ── sections ── */
+section{margin-top:88px}
+.h{display:flex;align-items:center;gap:16px}
+h2{margin:0;text-wrap:balance;color:var(--ink);font-size:21px;line-height:1.3;font-weight:600;letter-spacing:-.016em}
+.h::after{content:"";order:1;flex:1;height:1px;background:var(--rule)}
+.h .n{order:2;font-family:var(--serif);font-style:italic;color:var(--muted);font-size:17px;letter-spacing:.01em}
+section p{margin:14px 0 0;text-wrap:pretty}
+.sidenote{font-size:13px;color:var(--muted)}
+.note{margin-top:16px;padding:12px 14px;border-radius:8px;background:var(--soft);font-size:14px;line-height:1.55}
+
+/* ── the hero figure: whichever variant is chosen ── */
+.herofig{margin:44px 0 0;position:relative}
+.herofig .hv{display:none}
+.herofig .hv[data-shown]{display:block}
+.herofig .hv .iso-figure{margin:0}
+.herofig .hv .iso-plate{border-radius:12px;box-shadow:0 0 0 1px var(--rule)!important;background:#fcfcfb}
+.herofig .hv .iso-plate-corner{font-family:var(--sans)!important;font-size:12px!important;letter-spacing:0!important;text-transform:none!important}
+.herofig .loading{display:none;padding:120px 0;text-align:center;color:var(--muted);font-size:13px;border-radius:12px;box-shadow:0 0 0 1px var(--rule)}
+.herofig[data-loading] .loading{display:block}
+
+/* ── tabs + command box (quick start, prompts) ── */
+.tabs{display:flex;flex-wrap:wrap;gap:4px;margin:22px 0 0;padding:3px;border-radius:10px;background:#fff;box-shadow:var(--ring),var(--lift);width:fit-content;max-width:100%!important}
+.tabs button{all:unset;cursor:pointer;display:inline-flex;align-items:center;min-height:32px;box-sizing:border-box;padding:0 12px;border-radius:7px;font-size:13.5px;line-height:1;color:var(--muted);white-space:nowrap;touch-action:manipulation;transition:color .15s,background-color .15s}
+.tabs button:hover{color:var(--ink)}
+.tabs button[aria-selected="true"]{background:var(--ink);color:#fff}
+.tabs button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tabs .new{font-size:11px;line-height:16px;margin-left:6px;padding:0 5px;border-radius:4px;background:var(--accent-soft);color:var(--accent-ink);font-weight:600}
+.tabs button[aria-selected="true"] .new{background:var(--accent);color:#fff}
+.cmd{margin:10px 0 0;display:flex;align-items:center;gap:12px;padding:10px 10px 10px 16px;border-radius:12px;background:#fff;box-shadow:var(--ring),var(--lift)}
+.cmd.prompt{align-items:flex-start}
+.cmd pre{flex:1;margin:0;font:13.5px/1.6 var(--mono);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.cmd pre .p{color:var(--muted);user-select:none}
+.copy{appearance:none;flex:none;position:relative;min-height:30px;font:inherit;font-size:12.5px;font-weight:550;color:var(--ink);background:#fff;border:0;box-shadow:0 0 0 1px rgb(0 0 0 / .12),var(--lift);border-radius:8px;padding:0 12px;cursor:pointer;touch-action:manipulation;transition:background-color .15s,transform .1s}
+/* hit area to 40px without changing the look */
+.copy::after{content:"";position:absolute;inset:-5px}
+.copy:active{transform:scale(.96)}
+.copy:hover{background:var(--soft)}
+.copy[data-done]{box-shadow:0 0 0 1px var(--accent);color:var(--accent-ink)}
+.hint{margin:8px 2px 0;font-size:13.5px;color:var(--muted)}
+[role="tabpanel"][hidden]{display:none}
+.prompt pre{max-height:none;font-family:var(--sans);font-size:14px;line-height:1.55}
+
+/* ── code card ── */
+.code{margin:22px 0 0;border-radius:12px;background:#fff;box-shadow:var(--ring),var(--lift);overflow:hidden}
+.code .bar{display:flex;justify-content:space-between;gap:12px;padding:8px 14px;border-bottom:1px solid var(--rule);font-size:12.5px;color:var(--muted)}
+.code pre{margin:0;padding:14px 16px 16px;overflow-x:auto;font:12.6px/1.62 var(--mono);color:#2b2b30;tab-size:2}
+.code .k{color:#8a3ffc}.code .s{color:#0f7b55}.code .c{color:#9a9aa0}.code .f{color:#1a5fd6}.code .ok{color:#16754a}.code .u{color:var(--accent-ink)}
+
+/* ── figures with images ── */
+figure{margin:28px 0 0}
+.shot{display:block;width:100%;height:auto;border-radius:12px;outline:1px solid rgb(0 0 0 / .1);outline-offset:-1px;background:#fff}
+figcaption{margin-top:10px;font-size:13px;color:var(--muted)}
+figcaption b{color:var(--ink);font-weight:550}
+.plate{border-radius:12px;box-shadow:0 0 0 1px var(--rule);background:#fff;padding:40px 20px 22px;position:relative}
+.plate .corner{position:absolute;top:14px;font-size:12px;color:var(--muted)}
+.plate .corner.l{left:18px;color:var(--text)}
+.plate .corner.r{right:18px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:22px 0 0}
+.two figure{margin:0}
+@media (max-width:760px){.two{grid-template-columns:1fr}}
+
+/* ── what you get ── */
+.cases{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0 0}
+.case{padding:14px 16px 15px;border-radius:12px;background:#fff;box-shadow:var(--ring),var(--lift)}
+.case b{display:block;font-size:14.5px}
+.case p{margin:4px 0 0;font-size:14px;line-height:1.5}
+@media (max-width:560px){.cases{grid-template-columns:1fr}}
+
+/* ── Fig 3: a rule and the SQL it becomes ── */
+.rulesql{display:grid;grid-template-columns:minmax(0,.9fr) 28px minmax(0,1.3fr);align-items:stretch;gap:0}
+.rulesql .side{min-width:0}
+.rulesql .lab{font-size:12px;color:var(--muted);margin:0 0 6px}
+.rulesql pre{margin:0;padding:12px 14px;border-radius:8px;background:var(--soft);font:12.6px/1.6 var(--mono);color:var(--ink);white-space:pre-wrap;overflow-wrap:anywhere}
+.rulesql pre+.lab{margin-top:12px}
+.rulesql .arrow{display:flex;align-items:center;justify-content:center;color:var(--accent-ink);font-size:18px}
+.rulesql mark{background:var(--accent-soft);color:var(--accent-ink);border-radius:3px;padding:0 2px}
+.rulesql+.rulesql{margin-top:22px;padding-top:22px;border-top:1px dashed var(--rule)}
+@media (max-width:700px){.rulesql{grid-template-columns:1fr}.rulesql .arrow{transform:rotate(90deg);height:28px}}
+
+/* ── gallery: tinted cards with real captures ── */
+.gallery{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin:24px 0 0}
+.app{display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:color-mix(in srgb,var(--tint) 7%,white);box-shadow:0 0 0 1px color-mix(in srgb,var(--tint) 22%,var(--rule));text-decoration:none;transition:box-shadow .2s,transform .2s}
+.app:hover{box-shadow:0 0 0 1px color-mix(in srgb,var(--tint) 45%,var(--rule)),0 10px 24px -16px #0000004a}
+.app .pic{padding:14px 14px 0;overflow:hidden}
+.app .pic img{display:block;width:100%;height:auto;border-radius:8px 8px 0 0;box-shadow:0 0 0 1px #00000014}
+.app .txt{padding:12px 16px 15px}
+.app .txt b{display:flex;justify-content:space-between;gap:10px;font-size:15px}
+.app .txt b::after{content:"→";font-weight:400;color:var(--muted)}
+.app .txt span{display:block;margin-top:3px;font-size:13.5px;line-height:1.45;color:var(--text)}
+.app .txt small{display:block;margin-top:6px;font-size:12.5px;color:var(--muted)}
+.app.wide{grid-column:1/-1}
+.app.wide .pic{padding:16px 16px 0}
+@media (max-width:640px){.gallery{grid-template-columns:1fr}}
+
+/* ── questions ── */
+details{border-top:1px solid var(--rule);padding:12px 0}
+details:last-of-type{border-bottom:1px solid var(--rule)}
+summary{cursor:pointer;color:var(--ink);font-weight:550;list-style:none;display:flex;justify-content:space-between;gap:12px}
+summary::after{content:"+";color:var(--muted);font-weight:400}
+details[open] summary::after{content:"–"}
+summary::-webkit-details-marker{display:none}
+details p{margin:8px 0 0;font-size:14.5px}
+
+/* ── install / links ── */
+.install{margin:24px 0 0;padding:18px 20px 20px;border-radius:16px;background:#fff;box-shadow:var(--ring),var(--lift)}
+.install .cmd{box-shadow:var(--ring)}
+.links{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:16px 0 0}
+.links a{display:block;padding:10px 14px;border-radius:12px;background:#fff;box-shadow:var(--ring),var(--lift);text-decoration:none;font-size:14px;color:var(--ink);transition:box-shadow .2s}
+.links a span{display:block;font-size:12.5px;color:var(--muted)}
+.links a:hover{box-shadow:var(--ring),var(--lift-hover)}
+
+footer{margin:96px 0 0;padding:18px 0 56px;border-top:1px solid var(--rule);font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:6px 18px;justify-content:space-between}
+footer a{text-decoration:none}
+footer a:hover{color:var(--ink)}
+.figpick{display:flex;align-items:center;justify-content:flex-end;gap:4px;margin:10px 0 0;font-size:12.5px;color:var(--muted)}
+.figpick span{margin-right:6px}
+.figpick button{all:unset;cursor:pointer;display:inline-grid;place-items:center;min-width:28px;height:28px;box-sizing:border-box;border-radius:8px;font:500 12.5px/1 var(--sans);color:var(--text);box-shadow:0 0 0 1px rgb(0 0 0 / .1);touch-action:manipulation;transition:background-color .15s,color .15s}
+.figpick button:hover{color:var(--ink)}
+.figpick button[aria-pressed="true"]{background:var(--ink);color:#fff;box-shadow:none}
+.figpick button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* ── teenyapp-inspired options (design switcher: mark, btn, cta, foot) ── */
+.mark{display:none;flex:none;width:1.15em;height:1.15em;margin-right:.42em;vertical-align:-.2em;color:var(--brand,#2563d9)}
+.topnav .logo,.toc .brand,.ff-logo{display:inline-flex;align-items:center}
+.toc .brand .mark{margin-right:.5em}
+html[data-btn="blue"] .topnav .cta{background:var(--brand,#2563d9)}
+html[data-btn="blue"] .topnav .cta:hover{background:color-mix(in srgb,var(--brand,#2563d9) 88%,black)}
+html[data-btn="blue"] .tabs button[aria-selected="true"]{background:var(--brand,#2563d9)}
+html[data-btn="blue"] .tabs button[aria-selected="true"] .new{background:#fff;color:var(--brand,#2563d9)}
+html:not([data-cta="prompts"]) .tryhero[data-cta-v="prompts"],html[data-cta="prompts"] .tryhero[data-cta-v="commands"]{display:none!important}
+.heroprompt{padding:18px 18px 16px!important}
+.picker{display:flex;flex-wrap:wrap;gap:6px}
+.picker button{all:unset;cursor:pointer;display:inline-flex;align-items:center;min-height:30px;box-sizing:border-box;padding:0 12px;border-radius:8px;font-size:13.5px;line-height:1;color:var(--text);box-shadow:0 0 0 1px rgb(0 0 0 / .1);touch-action:manipulation;transition:background-color .15s,color .15s,box-shadow .15s}
+.picker button:hover{color:var(--ink)}
+.picker button[aria-pressed="true"]{background:var(--ink);color:#fff;box-shadow:none}
+.picker button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.picker-text{margin:14px 0 0;padding-left:14px;border-left:2px solid color-mix(in srgb,var(--accent) 45%,var(--rule));font-size:15px;line-height:1.55;color:var(--ink);text-wrap:pretty;min-height:4.65em}
+.copybig{appearance:none;display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:44px;margin-top:16px;border:0;border-radius:10px;background:var(--ink);color:#fff;font:inherit;font-size:15px;font-weight:550;cursor:pointer;touch-action:manipulation;transition:background-color .15s,transform .1s}
+html[data-btn="blue"] .copybig{background:var(--brand,#2563d9)}
+.copybig:hover{filter:brightness(1.08)}
+.copybig:active{transform:scale(.98)}
+.copybig[data-done]{background:color-mix(in srgb,var(--accent) 80%,black)}
+.picker-note{margin:10px 2px 0;font-size:13px;color:var(--muted)}
+html:not([data-foot="full"]) .foot-full,html[data-foot="full"] .foot-simple{display:none}
+main>.foot-full{max-width:var(--wide)!important;width:100%}
+.foot-full{margin:96px 0 0;padding:28px 0 56px;border-top:1px solid var(--rule);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:18px 32px;align-items:start;font-size:14px;color:var(--muted)}
+.ff-logo{color:var(--ink);font-weight:650;font-size:19px;letter-spacing:-.015em;text-decoration:none}
+.ff-brand p{margin:6px 0 0;max-width:420px}
+.foot-full nav{display:flex;flex-wrap:wrap;gap:8px 20px;justify-content:flex-end}
+.foot-full nav a{text-decoration:none;color:var(--text)}
+.foot-full nav a:hover{color:var(--ink)}
+.ff-credits{grid-column:1/-1;margin:6px 0 0;font-size:12.5px}
+.ff-credits a{text-decoration:none}
+@media (max-width:640px){.foot-full{grid-template-columns:1fr}.foot-full nav{justify-content:flex-start}}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+<!--MARK_CSS-->
+<!--KIT_CSS-->
+<!--HERO_CSS-->
+</head>
+<body class="iso" data-theme="light">
+<a class="skip" href="#quickstart">Skip to quick start</a>
+<header class="topnav">
+  <a class="logo" href="/"><!--MARK-->teenybase</a>
+  <nav aria-label="Site"><a href="/docs/">Docs</a><a href="https://github.com/teenybase/teenybase">GitHub</a><a href="https://www.npmjs.com/package/teenybase">npm</a><a class="cta" href="#quickstart">Get started</a></nav>
+</header>
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <a class="brand" href="#top"><!--MARK-->teenybase</a>
+  <a href="/docs/">Docs</a>
+  <a href="https://github.com/teenybase/teenybase">GitHub</a>
+  <div class="gap"></div>
+  <a href="#quickstart">Quick start</a>
+  <a href="#prompt">Copy a prompt</a>
+  <a href="#features">What you get</a>
+  <a href="#rules">How rules work</a>
+  <a href="#apps">Real apps</a>
+  <a href="#questions">Questions</a>
+  <a href="#links">Install and links</a>
+</nav>
+<main id="top">
+  <div class="intro">
+  <div class="top">
+    <div class="name"><!--MARK-->teenybase <span>· a teeny tiny Supabase for your own Cloudflare account</span></div>
+    <nav aria-label="Site"><a href="/docs/">Docs</a><a href="https://github.com/teenybase/teenybase">GitHub</a><a href="https://www.npmjs.com/package/teenybase">npm</a></nav>
+  </div>
+<!--HEADLINES-->
+  <p class="lede"><!--LEDE--></p>
+  <div class="paths">
+    <a class="path primary" href="#quickstart" data-open-tab="local"><b>Try it locally</b><span>On your machine, no account: create a project, run it, call the API.</span></a>
+    <a class="path" href="#quickstart" data-open-tab="cloudflare"><b>Deploy to your account</b><span>Log in to Cloudflare once, then one deploy command: a Worker and a D1 database.</span></a>
+  </div>
+  <p class="meta"><span>Open source, Apache-2.0</span><span>Runs on your Cloudflare account</span><span>Nothing to keep running</span></p>
+<!--TRY_HERO-->
+  </div>
+
+  <div class="wide herofig" data-herofig>
+<!--HERO-->
+    <div class="loading">Loading the figure…</div>
+  </div>
+<!--FIGPICK-->
+
+  <section id="quickstart" aria-labelledby="h-quickstart">
+    <div class="h"><h2 id="h-quickstart">Quick start</h2><span class="n">01</span></div>
+    <p>Every way to start ends with the same project: a <code>teenybase.ts</code> file, a Worker and a D1 database.</p>
+<!--TRY-->
+    <figure class="wide">
+<!--QUICKSTART_MEDIA-->
+      <figcaption><b>A real run</b> of the default template on <code>localhost:8787</code>: sign up, list with the token (one row), list without it (none: the list rule is <code>auth.uid == id</code>).</figcaption>
+    </figure>
+    <div class="code" role="group" aria-label="From zero to a running API">
+      <div class="bar"><span>From zero to a running API</span><span>terminal</span></div>
+<pre><span class="c"># 1. Local: no account, runs on your machine</span>
+$ npx <span class="u">teenybase</span> create my-app --yes
+<span class="ok">✓ Project ready!</span>
+$ cd my-app
+$ npx <span class="u">teenybase</span> deploy --local --yes
+<span class="ok">+ Migrations applied</span>
+$ npx <span class="u">teenybase</span> dev
+  CRUD:    /api/v1/table/{table}/[select | list | view/:id | insert | update | edit/:id | delete]
+  Auth:    /api/v1/table/{table}/auth/[sign-up | login-password | refresh-token | ...]
+  Swagger: http://localhost:8787/api/v1/doc/ui
+  Admin:   http://localhost:8787/api/v1/pocket/ <span class="c">(passwords in .dev.vars)</span>
+
+<span class="c"># 2. Your Cloudflare account</span>
+$ npx wrangler login
+$ npx <span class="u">teenybase</span> deploy --remote --yes
+<span class="c">[creating the D1 database, uploading secrets, deploying the Worker, applying migrations…]</span>
+
+<span class="c"># 3. No Cloudflare account yet: a temporary one, claim it within 60 minutes</span>
+$ npx <span class="u">teenybase</span> deploy --temporary --yes
+<span class="c">[prints the live URL, a claim link and when it expires]</span></pre>
+    </div>
+  </section>
+
+  <section id="prompt" aria-labelledby="h-prompt">
+    <div class="h"><h2 id="h-prompt">Copy a prompt for your AI</h2><span class="n">02</span></div>
+    <p>Paste one into Claude Code, Codex or Cursor in an empty folder. Each one runs as written: we ran all three, step by step, against the CLI before putting them here. The apps they made are in <a href="#apps">Real apps</a>.</p>
+    <div class="tabs" role="tablist" aria-label="Example prompts" data-tabs="prompts">
+<!--PROMPT_TABS-->
+    </div>
+<!--PROMPT_PANELS-->
+    <p class="hint">No account needed: <code>npx teenybase deploy --temporary --yes</code> puts the same backend on a temporary Cloudflare account for 60 minutes; claim it to keep it.</p>
+  </section>
+
+  <section id="features" aria-labelledby="h-features">
+    <div class="h"><h2 id="h-features">What you get</h2><span class="n">03</span></div>
+    <p>One file, <code>teenybase.ts</code>, describes your tables, auth and rules. From it you get:</p>
+    <div class="cases">
+      <div class="case"><b>Database + REST API</b><p>Seven routes per table (select, list, view, insert, update, edit, delete) on D1 (SQLite), with an OpenAPI 3.1 spec and Swagger UI. Migrations are generated by diffing the config.</p></div>
+      <div class="case"><b>Auth</b><p>Email and password, OAuth (Google, GitHub, Discord, LinkedIn), email verification and password reset, with JWTs and refresh tokens.</p></div>
+      <div class="case"><b>Access rules</b><p>Per table, in TypeScript strings like <code>auth.uid == owner_id</code>, compiled to parameterized SQL. A table with no rules is denied until you add them or mark it <code>public: true</code>.</p></div>
+      <div class="case"><b>Admin panel</b><p>At <code>/api/v1/pocket/</code> in apps made from the templates: browse and edit rows. A fork of the PocketBase admin UI.</p></div>
+      <div class="case"><b>File uploads</b><p>File fields stored in Cloudflare R2. Only needed if your tables have files.</p></div>
+      <div class="case"><b>Made for agents</b><p>The whole backend is one typed file an agent can read and change, and the CLI ships its docs and skills: <code>npx teenybase docs</code>, <code>npx teenybase skills</code>.</p></div>
+    </div>
+    <figure class="wide">
+      <div class="plate"><span class="corner l">Fig 2</span><span class="corner r">one file to a backend</span>
+        <img src="/media/one-file-backend-light.svg" width="1040" height="574" style="display:block;width:100%;height:auto" loading="lazy" alt="An excerpt of teenybase.ts (a users table with the auth and rules extensions) becomes, after deploy, a REST API, auth endpoints, rules compiled to SQL, generated migrations, an OpenAPI spec with Swagger UI and an admin panel, running on your own Cloudflare account (Workers + D1).">
+      </div>
+      <figcaption><b>Fig 2.</b> The with-auth template's <code>users</code> table and what it turns into.</figcaption>
+    </figure>
+    <div class="two wide">
+      <figure><img class="shot" src="/media/admin-panel.png" width="1402" height="562" loading="lazy" alt="The admin panel: the users table with three rows (lena, jonas, maya), their ids, created and updated times, emails and names."><figcaption><b>Admin panel</b> at <code>/api/v1/pocket/</code>, a fork of the <a href="https://pocketbase.io">PocketBase</a> admin UI (MIT).</figcaption></figure>
+      <figure><img class="shot" src="/media/swagger-ui.png" width="1402" height="664" loading="lazy" alt="Swagger UI listing the users table's routes: select, list, update, insert, delete, view and edit, then auth routes like login-token, google-login and oauth."><figcaption><b>Swagger UI</b> at <code>/api/v1/doc/ui</code>, from the generated OpenAPI 3.1 spec.</figcaption></figure>
+    </div>
+  </section>
+
+  <section id="rules" aria-labelledby="h-rules">
+    <div class="h"><h2 id="h-rules">How rules work</h2><span class="n">04</span></div>
+    <p>A rule is a small expression in your config. teenybase compiles it to SQL and appends it to the <code>WHERE</code> of every query on that table, so a row the rule doesn't allow is never read, changed or deleted. The signed-in user's id goes in as a bound parameter, never into the SQL text. Admin and service tokens skip rules.</p>
+<!--FIG3-->
+    <p class="sidenote">The SQL above is the output of teenybase's own compiler (<code>src/sql/parse</code>), the same call its rules extension makes for a list request; the parameter names are random per query. More in the <a href="/docs/reference/config-reference#rules-extension-tablerulesextensiondata">rules reference</a>.</p>
+  </section>
+
+  <section id="apps" aria-labelledby="h-apps">
+    <div class="h"><h2 id="h-apps">Real apps</h2><span class="n">05</span></div>
+    <p>Everything here runs on the current CLI. The pictures are captures from real runs, not mock-ups.</p>
+<!--GALLERY-->
+  </section>
+
+  <section id="questions" aria-labelledby="h-questions">
+    <div class="h"><h2 id="h-questions">Questions</h2><span class="n">06</span></div>
+    <div style="margin-top:14px">
+<!--FAQ-->
+    </div>
+  </section>
+
+  <section id="links" aria-labelledby="h-links">
+    <div class="h"><h2 id="h-links">Install and links</h2><span class="n">07</span></div>
+    <div class="install">
+      <b>Start a project</b>
+      <div class="cmd"><pre><span class="p">$ </span>npx teenybase create my-app --yes</pre><button class="copy" type="button" data-copy="npx teenybase create my-app --yes">Copy</button></div>
+      <p class="hint">Or add it to an existing project: <code>npm i teenybase</code>. Always run it as <code>npx teenybase</code>: <code>npx teeny</code> is a different package.</p>
+    </div>
+    <div class="links">
+      <a href="https://github.com/teenybase/teenybase">GitHub<span>teenybase/teenybase</span></a>
+      <a href="https://www.npmjs.com/package/teenybase">npm<span>teenybase</span></a>
+      <a href="/docs/">Docs<span>guides and reference</span></a>
+      <a href="https://x.com/teenybase">X<span>@teenybase</span></a>
+      <a href="/llms.txt">llms.txt<span>for your agent</span></a>
+    </div>
+  </section>
+
+  <footer class="foot-simple">
+    <span>teenybase · open source under Apache-2.0 · <a href="https://github.com/teenybase/teenybase">GitHub</a> · <a href="https://www.npmjs.com/package/teenybase">npm</a> · <a href="https://x.com/teenybase">X</a> · <a href="/docs/">Docs</a> · <a href="/llms.txt">llms.txt</a></span>
+    <span>Admin panel: a fork of the <a href="https://pocketbase.io">PocketBase</a> admin UI (MIT) · figures drawn with <a href="https://github.com/wheresryan22/anatomy">anatomy</a> (MIT) · Inter and Newsreader (OFL)</span>
+  </footer>
+<!--FOOT_FULL-->
+</main>
+</div>
+<!--SWITCHER-->
+<!--SCRIPTS-->
+</body>
+</html>

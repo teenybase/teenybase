@@ -1,0 +1,106 @@
+@font-face{font-family:Inter;src:url(/fonts/Inter.woff2) format("woff2");font-weight:100 900;font-display:swap}
+
+/* ============================================
+   Design Tokens — matched to landing page
+   ============================================ */
+
+:root {
+  /* Background */
+  --gb-bg-primary: #ffffff;
+  --gb-bg-sidebar: #fafafa;
+  --gb-bg-hover: rgba(0, 0, 0, 0.04);
+  --gb-bg-active: rgba(0, 0, 0, 0.07);
+  --gb-bg-code: rgba(0, 0, 0, 0.05);
+  --gb-bg-code-block: #fafafa;
+  --gb-bg-hint: rgba(0, 0, 0, 0.03);
+  --gb-bg-search: #f0f0f0;
+  --gb-bg-overlay: rgba(0, 0, 0, 0.5);
+
+  /* Text */
+  --gb-text-primary: #111111;
+  --gb-text-secondary: #555555;
+  --gb-text-tertiary: #888888;
+  --gb-text-sidebar: #555555;
+  --gb-text-sidebar-active: #111111;
+  --gb-text-link: #b45309;
+  --gb-text-code: #b45309;
+  --gb-text-inverse: #ffffff;
+
+  /* Accent — yellow/amber from landing page */
+  --gb-accent: #d97706;
+  --gb-accent-hover: #b45309;
+  --gb-accent-indicator: #d97706;
+
+  /* Border */
+  --gb-border: #e5e5e5;
+  --gb-border-light: #f0f0f0;
+  --gb-border-sidebar: #e5e5e5;
+  --gb-sidebar-link-border-hover: rgba(0, 0, 0, 0.2);
+
+  /* Sizing */
+  --gb-sidebar-width: 260px;
+  --gb-toc-width: 0px;
+  --gb-header-height: 56px;
+  --gb-content-max-width: 1200px;
+  --gb-page-padding: 40px;
+
+  /* Radius — square to match landing page */
+  --gb-radius-sm: 0px;
+  --gb-radius-md: 0px;
+  --gb-radius-lg: 0px;
+
+  /* Shadow */
+  --gb-shadow-search: 0 0 0 1px var(--gb-border);
+
+  /* Typography — Inter to match landing page */
+  --gb-font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --gb-font-mono: 'SF Mono', 'Fira Code', 'Fira Mono', Menlo, Consolas, monospace;
+  --gb-font-size-xs: 12px;
+  --gb-font-size-sm: 13px;
+  --gb-font-size-base: 15px;
+  --gb-font-size-md: 16px;
+  --gb-font-size-lg: 20px;
+  --gb-font-size-xl: 28px;
+  --gb-font-size-2xl: 36px;
+  --gb-line-height: 1.7;
+
+  /* Transition */
+  --gb-transition-fast: 120ms ease;
+  --gb-transition: 200ms ease;
+}
+
+/* ============================================
+   Dark Mode — matched to landing page (black bg)
+   ============================================ */
+
+.dark {
+  --gb-bg-primary: #000000;
+  --gb-bg-sidebar: #080808;
+  --gb-bg-hover: rgba(255, 255, 255, 0.04);
+  --gb-bg-active: rgba(255, 255, 255, 0.06);
+  --gb-bg-code: rgba(255, 255, 255, 0.08);
+  --gb-bg-code-block: #0a0a0a;
+  --gb-bg-hint: rgba(255, 255, 255, 0.04);
+  --gb-bg-search: #111111;
+  --gb-bg-overlay: rgba(0, 0, 0, 0.7);
+
+  --gb-text-primary: #D5DBE2;
+  --gb-text-secondary: rgba(255, 255, 255, 0.65);
+  --gb-text-tertiary: rgba(255, 255, 255, 0.4);
+  --gb-text-sidebar: rgba(255, 255, 255, 0.6);
+  --gb-text-sidebar-active: #D5DBE2;
+  --gb-text-link: #FED14E;
+  --gb-text-code: #FED14E;
+  --gb-text-inverse: #000000;
+
+  --gb-accent: #FED14E;
+  --gb-accent-hover: #fde047;
+  --gb-accent-indicator: #FED14E;
+
+  --gb-border: rgba(255, 255, 255, 0.1);
+  --gb-border-light: rgba(255, 255, 255, 0.06);
+  --gb-border-sidebar: rgba(255, 255, 255, 0.1);
+  --gb-sidebar-link-border-hover: rgba(255, 255, 255, 0.25);
+
+  --gb-shadow-search: 0 0 0 1px rgba(255, 255, 255, 0.15);
+}

@@ -1,0 +1,33 @@
+{
+  "name": "teenybase-website",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node scripts/sync-docs.mjs && node landing/serve.mjs --dev --port=5541",
+    "build": "node scripts/sync-docs.mjs && node landing/build.mjs && vitepress build docs && cp -r docs/.vitepress/dist dist/docs && node scripts/postbuild.mjs && node scripts/check-dist.mjs",
+    "build:final": "node scripts/sync-docs.mjs && node landing/build.mjs --final && vitepress build docs && cp -r docs/.vitepress/dist dist/docs && node scripts/postbuild.mjs && node scripts/check-dist.mjs",
+    "check:site": "node scripts/check-dist.mjs --table",
+    "preview": "node landing/serve.mjs --port=5542",
+    "import-heroes": "node landing/import-heroes.mjs",
+    "og": "node scripts/og-images.mjs",
+    "docs:dev": "node scripts/sync-docs.mjs && vitepress dev docs --host 0.0.0.0",
+    "lint": "eslint .",
+    "sync-docs": "node scripts/sync-docs.mjs",
+    "cf-deploy": "npm run build && [ -f dist/index.html ] && wrangler deploy --env=\"\"",
+    "cf-deploy-main": "npm run build && [ -f dist/index.html ] && wrangler deploy --env main",
+    "cf-dev": "[ -f dist/index.html ] && wrangler dev"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260408.1",
+    "@eslint/js": "^9.13.0",
+    "@types/node": "^25.5.2",
+    "eslint": "^9.13.0",
+    "globals": "^15.11.0",
+    "typescript": "~5.6.2",
+    "typescript-eslint": "^8.11.0",
+    "vite": "^5.4.10",
+    "vitepress": "^1.6.4",
+    "wrangler": "^4.81.0"
+  }
+}

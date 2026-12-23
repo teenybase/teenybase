@@ -1,0 +1,38 @@
+# Response headers for the static assets. Cloudflare Workers static assets read
+# this file from dist/ (it is not served). It does not apply to responses the
+# Worker makes itself (the /api/v1/* proxy).
+# https://developers.cloudflare.com/workers/static-assets/headers/
+
+# VitePress output: file names carry a content hash, so they never change
+/docs/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# fonts, images, recordings and social cards keep their names when they change:
+# cache them for a while, then revalidate in the background
+/fonts/*
+  Cache-Control: public, max-age=2592000, stale-while-revalidate=86400
+/media/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+/og/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=604800
+
+# the landing page's hero fragments are fetched by its script, not pages of their own
+/assets/*
+  X-Robots-Tag: noindex
+
+# Markdown copies of the docs pages, and the llms.txt files, are for agents.
+# Search engines index the HTML pages instead (the .md copies would be duplicates).
+/*.md
+  Content-Type: text/markdown; charset=utf-8
+  Link: </llms.txt>; rel="describedby"
+  X-Robots-Tag: noindex
+/llms.txt
+  Content-Type: text/plain; charset=utf-8
+  X-Robots-Tag: noindex
+/llms-full.txt
+  Content-Type: text/plain; charset=utf-8
+  X-Robots-Tag: noindex
+
+# The staging deploy (the default wrangler env) must not compete with teenybase.com in search.
+https://teenybase.work/*
+  X-Robots-Tag: noindex

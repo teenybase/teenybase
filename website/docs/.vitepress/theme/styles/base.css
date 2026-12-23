@@ -1,0 +1,402 @@
+/* ============================================
+   Reset & Base
+   ============================================ */
+
+*, *::before, *::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  font-size: 16px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+body {
+  font-family: var(--gb-font-body);
+  color: var(--gb-text-primary);
+  background: var(--gb-bg-primary);
+  line-height: var(--gb-line-height);
+  overflow-x: hidden;
+}
+
+/* ============================================
+   Scrollbar
+   ============================================ */
+
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--gb-border);
+  border-radius: 0;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--gb-text-tertiary);
+}
+
+/* ============================================
+   Content Typography
+   ============================================ */
+
+.gb-content {
+  font-size: var(--gb-font-size-base);
+  line-height: var(--gb-line-height);
+  color: var(--gb-text-primary);
+}
+
+.gb-content h1 {
+  font-size: var(--gb-font-size-2xl);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  margin-top: 0;
+  margin-bottom: 16px;
+}
+
+.gb-content h2 {
+  font-size: var(--gb-font-size-xl);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.3;
+  margin-top: 48px;
+  margin-bottom: 12px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--gb-border);
+}
+
+.gb-content h3 {
+  font-size: var(--gb-font-size-lg);
+  font-weight: 600;
+  line-height: 1.4;
+  margin-top: 36px;
+  margin-bottom: 8px;
+}
+
+.gb-content h4 {
+  font-size: var(--gb-font-size-md);
+  font-weight: 600;
+  margin-top: 28px;
+  margin-bottom: 8px;
+}
+
+.gb-content p {
+  margin-bottom: 16px;
+}
+
+.gb-content a {
+  color: var(--gb-text-link);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color var(--gb-transition-fast);
+}
+
+.gb-content a:hover {
+  border-bottom-color: var(--gb-text-link);
+}
+
+.gb-content strong {
+  font-weight: 600;
+  color: var(--gb-text-primary);
+}
+
+.gb-content ul,
+.gb-content ol {
+  margin-bottom: 16px;
+  padding-left: 24px;
+}
+
+.gb-content li {
+  margin-bottom: 6px;
+}
+
+.gb-content li > ul,
+.gb-content li > ol {
+  margin-top: 6px;
+  margin-bottom: 0;
+}
+
+/* Inline code */
+.gb-content code:not(pre code) {
+  font-family: var(--gb-font-mono);
+  font-size: 0.85em;
+  padding: 2px 6px;
+  background: var(--gb-bg-code);
+  border: 1px solid var(--gb-border-light);
+  border-radius: 0;
+  color: var(--gb-text-code);
+  word-break: break-word;
+}
+
+/* ============================================
+   Code blocks — terminal style
+   ============================================ */
+
+.gb-content div[class*="language-"] {
+  position: relative;
+  background: var(--gb-bg-code-block) !important;
+  border: 1px solid var(--gb-border);
+  border-radius: 0;
+  margin-bottom: 16px;
+  overflow: hidden;
+}
+
+.gb-content div[class*="language-"] .lang {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  font-size: 10px;
+  color: var(--gb-text-tertiary);
+  text-transform: uppercase;
+  font-family: var(--gb-font-mono);
+  letter-spacing: 0.08em;
+  z-index: 2;
+  user-select: none;
+  transition: opacity var(--gb-transition-fast);
+}
+
+.gb-content div[class*="language-"]:hover .lang {
+  opacity: 0;
+}
+
+.gb-content div[class*="language-"] button.copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 32px;
+  height: 32px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--gb-text-tertiary);
+  cursor: pointer;
+  opacity: 0;
+  z-index: 3;
+  transition: all var(--gb-transition-fast);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239ca3af' stroke-width='2' stroke-linecap='round'%3E%3Crect x='9' y='9' width='13' height='13' rx='2' ry='2'%3E%3C/rect%3E%3Cpath d='M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1'%3E%3C/path%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 16px;
+}
+
+.gb-content div[class*="language-"]:hover button.copy {
+  opacity: 1;
+}
+
+.gb-content div[class*="language-"] button.copy:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.gb-content div[class*="language-"] button.copy.copied {
+  opacity: 1;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2322c55e' stroke-width='2' stroke-linecap='round'%3E%3Cpolyline points='20 6 9 17 4 12'%3E%3C/polyline%3E%3C/svg%3E");
+}
+
+.gb-content div[class*="language-"] pre {
+  margin: 0;
+  padding: 20px 24px;
+  background: transparent !important;
+  overflow-x: auto;
+  border-radius: 0;
+}
+
+.gb-content div[class*="language-"] pre code {
+  font-family: var(--gb-font-mono);
+  font-size: 13px;
+  line-height: 1.65;
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  color: inherit;
+}
+
+.gb-content div[class*="language-"] .line {
+  display: inline;
+}
+
+/* Shiki code text color */
+.gb-content .vp-code {
+  color: var(--gb-text-primary);
+}
+.dark .gb-content .vp-code {
+  color: #e5e7eb;
+}
+
+/* ============================================
+   Blockquote
+   ============================================ */
+
+.gb-content blockquote {
+  margin: 16px 0;
+  padding: 12px 20px;
+  border-left: 3px solid var(--gb-accent);
+  background: var(--gb-bg-hint);
+  border-radius: 0;
+  color: var(--gb-text-secondary);
+}
+
+.gb-content blockquote p:last-child {
+  margin-bottom: 0;
+}
+
+/* ============================================
+   Tables
+   ============================================ */
+
+.gb-content table {
+  width: 100%;
+  margin-bottom: 16px;
+  border-collapse: collapse;
+  font-size: var(--gb-font-size-sm);
+  border: 1px solid var(--gb-border);
+}
+
+.gb-content th {
+  text-align: left;
+  font-weight: 600;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--gb-border);
+  color: var(--gb-text-secondary);
+  font-size: var(--gb-font-size-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  background: var(--gb-bg-hover);
+}
+
+.gb-content td {
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--gb-border-light);
+}
+
+.gb-content tr:last-child td {
+  border-bottom: none;
+}
+
+/* ============================================
+   Horizontal rule
+   ============================================ */
+
+.gb-content hr {
+  margin: 32px 0;
+  border: none;
+  border-top: 1px solid var(--gb-border);
+}
+
+/* ============================================
+   Images
+   ============================================ */
+
+.gb-content img {
+  max-width: 100%;
+  border-radius: 0;
+  border: 1px solid var(--gb-border);
+  margin: 8px 0 16px;
+}
+
+/* ============================================
+   Hint/Callout blocks
+   ============================================ */
+
+.gb-content .custom-block {
+  margin: 16px 0;
+  padding: 16px 20px;
+  border-radius: 0;
+  border: 1px solid var(--gb-border);
+  border-left: 3px solid;
+  font-size: var(--gb-font-size-sm);
+}
+
+.gb-content .custom-block.tip,
+.gb-content .custom-block.warning {
+  background: var(--gb-bg-hint);
+  border-left-color: var(--gb-accent);
+}
+
+.gb-content .custom-block.info {
+  background: var(--gb-bg-hint);
+  border-left-color: var(--gb-text-tertiary);
+}
+
+.gb-content .custom-block.danger {
+  background: var(--gb-bg-hint);
+  border-left-color: #dc2626;
+}
+
+.gb-content .custom-block.details {
+  background: var(--gb-bg-code);
+  border-left-color: var(--gb-border);
+}
+
+.gb-content .custom-block .custom-block-title {
+  font-weight: 600;
+  font-size: var(--gb-font-size-sm);
+  margin-bottom: 6px;
+}
+
+/* Always show copy button inside callout blocks */
+.gb-content .custom-block div[class*="language-"] button.copy {
+  opacity: 0.7;
+}
+.gb-content .custom-block div[class*="language-"]:hover button.copy {
+  opacity: 1;
+}
+
+.gb-content .custom-block p:last-child {
+  margin-bottom: 0;
+}
+
+/* ============================================
+   Header anchors
+   ============================================ */
+
+.gb-content .header-anchor {
+  float: left;
+  margin-left: -0.87em;
+  padding-right: 0.23em;
+  font-weight: 600;
+  opacity: 0;
+  color: var(--gb-accent);
+  text-decoration: none;
+  border-bottom: none;
+  transition: opacity var(--gb-transition-fast);
+}
+
+.gb-content h1:hover .header-anchor,
+.gb-content h2:hover .header-anchor,
+.gb-content h3:hover .header-anchor,
+.gb-content h4:hover .header-anchor {
+  opacity: 1;
+}
+
+.gb-content .header-anchor:hover {
+  border-bottom: none;
+}
+
+/* ============================================
+   Task lists
+   ============================================ */
+
+.gb-content input[type="checkbox"] {
+  margin-right: 6px;
+  accent-color: var(--gb-accent);
+}
+
+/* ============================================
+   Selection
+   ============================================ */
+
+::selection {
+  background: var(--gb-accent);
+  color: var(--gb-text-inverse);
+}

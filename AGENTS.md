@@ -29,6 +29,7 @@ npm run linkcheck      # links and anchors in README and docs
 | `src/scaffolds/` | Reusable field and trigger definitions (`teenybase/scaffolds/fields`) |
 | `test/` | Node unit tests; `test/worker/` runs in workerd via `@cloudflare/vitest-pool-workers` |
 | `docs/`, `plugin/skills/` | User docs and agent skills; both ship in the npm package. `plugin/` is also the Claude Code plugin (`.claude-plugin/marketplace.json` points at it) |
+| `website/` | teenybase.com: the landing page and the docs site, built from `docs/` (own `package.json`; not in the npm package). See `website/AGENTS.md` |
 
 `src/worker`, `src/sql` and `src/types` run inside workerd: no Node-only APIs there. `src/node` is Node-only, and nothing outside it imports it.
 

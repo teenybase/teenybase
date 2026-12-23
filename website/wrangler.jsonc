@@ -1,0 +1,46 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "teenybase-website",
+  "compatibility_date": "2024-10-11",
+  "account_id": "d25a778b256fb6ef6eea554d77c40f27",
+  "workers_dev": false,
+  "main": "worker/index.ts",
+  "routes": [
+    { "pattern": "teenybase.work", "custom_domain": true }
+  ],
+  // "compatibility_flags": ["nodejs_compat"],
+
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "run_worker_first": false,
+    // a path with no asset gets the nearest 404.html (dist/404.html, or dist/docs/404.html
+    // under /docs/) with a 404 status, instead of an empty 404
+    "not_found_handling": "404-page"
+    // Caching, content types and X-Robots-Tag for the assets are in public/_headers.
+  },
+
+  // Workers Logs
+  // Docs: https://developers.cloudflare.com/workers/observability/logs/workers-logs/
+  // Configuration: https://developers.cloudflare.com/workers/observability/logs/workers-logs/#enable-workers-logs
+  "observability": {
+    "logs": { "enabled": true, "invocation_logs": true },
+    "traces": { "enabled": true }
+  },
+
+  "env": {
+    "main": {
+      "name": "teenybase-website",
+      "account_id": "3c4cf55a12810e878be2349f1411ca08",
+      "routes": [
+        { "pattern": "teenybase.com", "custom_domain": true },
+        // the worker redirects www to the apex
+        { "pattern": "www.teenybase.com", "custom_domain": true }
+      ]
+    }
+  }
+
+  // To create a new env, add it here and in package.json scripts. Then deploy once locally. Then go to
+  // the Cloudflare dashboard > Workers and Pages > select the worker > environments > connect the GitHub
+  // repo for auto builds > disable build for all branches, set the deploy command to npm run cf-deploy-env.
+}

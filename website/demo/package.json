@@ -1,0 +1,23 @@
+{
+  "name": "teenybase-demo",
+  "type": "module",
+  "scripts": {
+    "dev": "teeny dev --local",
+    "generate": "teeny generate --local",
+    "migrate": "teeny deploy --local",
+    "deploy": "teeny deploy --remote",
+    "secrets-upload": "teeny secrets --remote --upload",
+    "cf-typegen": "wrangler types --env-interface CloudflareBindings",
+    "seed": "node scripts/seed.mjs"
+  },
+  "dependencies": {
+    "hono": "^4",
+    "teenybase": "^0.1.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5",
+    "typescript": "^5",
+    "wrangler": "^4"
+  },
+  "private": true
+}

@@ -40,6 +40,7 @@ npm run linkcheck      # relative links and anchors in README and docs (needs py
 | `test/` | Unit tests; `test/worker/` runs inside workerd |
 | `docs/` | User docs (shipped in the npm package) |
 | `plugin/skills/` | Agent skills, shipped in the npm package and as the Claude Code plugin in `plugin/` |
+| `website/` | teenybase.com (landing page and docs site, built from `docs/`). `cd website && npm install && npm run dev` |
 
 ## Pull requests
 

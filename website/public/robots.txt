@@ -1,0 +1,30 @@
+# teenybase.com: search engines and AI crawlers are welcome everywhere except
+# /api/ (the admin panel demo, proxied to a demo backend).
+#
+# The named crawlers below get the same rules as everyone; they are listed so
+# it is explicit that AI search and assistants may read the site. A crawler
+# obeys only the most specific group that names it, so every group carries the
+# same rules.
+
+User-agent: Googlebot
+User-agent: Bingbot
+User-agent: OAI-SearchBot
+User-agent: ChatGPT-User
+User-agent: GPTBot
+User-agent: ClaudeBot
+User-agent: Claude-User
+User-agent: Claude-SearchBot
+User-agent: anthropic-ai
+User-agent: PerplexityBot
+User-agent: Perplexity-User
+User-agent: Applebot
+User-agent: Applebot-Extended
+User-agent: Google-Extended
+Allow: /
+Disallow: /api/
+
+User-agent: *
+Allow: /
+Disallow: /api/
+
+Sitemap: https://teenybase.com/sitemap.xml

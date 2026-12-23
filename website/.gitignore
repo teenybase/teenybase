@@ -1,0 +1,46 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+docs/.vitepress/dist
+docs/.vitepress/cache
+
+# moved-aside files (never committed)
+.trash/
+
+# pages synced from ../docs at build (scripts/sync-docs.mjs MAP): never committed
+/docs/getting-started.md
+/docs/why-teenybase.md
+/docs/frontend-guide.md
+/docs/existing-hono-project.md
+/docs/oauth-guide.md
+/docs/reference/config-reference.md
+/docs/reference/api-endpoints.md
+/docs/reference/cli.md
+/docs/reference/actions-guide.md
+/docs/reference/cost-breakdown.md
+/docs/reference/troubleshooting.md
+/docs/reference/security.md
+/docs/guides/recipes.md
+/docs/recipes/full-app.md
