@@ -27,6 +27,7 @@ npm run linkcheck      # links and anchors in README and docs
 | `src/worker/` | Runtime: `$Database`, `$Table`, extensions (auth, CRUD, rules, OpenAPI, PocketUI), email, storage adapters |
 | `src/node/` | CLI (`cli.ts`, `cli-utils.ts`, `init.ts`), config loading, wrangler integration |
 | `src/scaffolds/` | Reusable field and trigger definitions (`teenybase/scaffolds/fields`) |
+| `src/node/platform/` | What only Node can do, one file each: bundle and load `teenybase.ts`, start the local worker, run git and the package manager |
 | `test/` | Node unit tests; `test/worker/` runs in workerd via `@cloudflare/vitest-pool-workers` |
 | `docs/`, `plugin/skills/` | User docs and agent skills; both ship in the npm package. `plugin/` is also the Claude Code plugin (`.claude-plugin/marketplace.json` points at it) |
 

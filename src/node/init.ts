@@ -1,6 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
-import {execSync} from 'node:child_process'
+import {installDependencies} from './platform/commands'
 import colors from 'picocolors'
 import {ask} from './prompts'
 import {getErrorMessage} from './utils'
@@ -523,7 +523,7 @@ export async function runInit(root: string, options: InitOptions): Promise<void>
         } else {
             console.log(`\nInstalling dependencies with ${colors.bold(pm)}...`)
             try {
-                execSync(`${pm} install`, {cwd: root, stdio: 'inherit'})
+                installDependencies(pm, root)
             } catch (e: any) {
                 const how = typeof e?.status === 'number' ? `exited with code ${e.status}` : getErrorMessage(e)
                 throw new Error(`Dependency install failed ("${pm} install" ${how}). The project files are in ${root}. Fix the error above, then run "${pm} install" there.`)

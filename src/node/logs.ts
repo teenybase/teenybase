@@ -1,5 +1,4 @@
 import colors from 'picocolors'
-import {randomUUID} from 'node:crypto'
 import {CliContext} from './cli-utils'
 import {getAuthFromEnv, ApiCredentials} from './wrangler/users/users'
 import {getCloudflareAccountIdFromEnv} from './wrangler/users/auth-variables'
@@ -83,7 +82,7 @@ function setupQuery(
     const bodyTemplate = makeBodyTemplate(scriptName)
 
     const queryFn: QueryFn = async (from, to) => {
-        bodyTemplate.queryId = randomUUID()
+        bodyTemplate.queryId = crypto.randomUUID()
         bodyTemplate.timeframe.from = from
         bodyTemplate.timeframe.to = to
         return safeFetch(url, {
