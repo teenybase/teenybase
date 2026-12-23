@@ -645,8 +645,28 @@ String literals can hold text in any script, including combining marks, CJK punc
 
 **"Unchanged" checks in updateRule:** `new.<col> == <col>` passes when the request doesn't touch the column and fails when it changes it. Use `==` (`IS`, null-safe); with `=` a NULL column never equals itself, so the rule would block every update of rows where it is NULL.
 
+#### Several rules extensions
+
+A table can list more than one `rules` extension. Each entry's rules are compiled on their own and combined with AND: a request must pass the rule for its operation in every entry. Use it to add a restriction without editing the table's own rules, for example a feature that hides deleted rows:
+
+```typescript
+extensions: [
+    {name: 'rules', listRule: 'published == true | owner_id == auth.uid', viewRule: 'published == true | owner_id == auth.uid',
+        createRule: 'owner_id == auth.uid', updateRule: 'owner_id == auth.uid', deleteRule: 'owner_id == auth.uid'},
+    // added by a soft-delete feature: deleted rows can't be read or changed
+    {name: 'rules', listRule: 'deleted_at == null', viewRule: 'deleted_at == null', createRule: 'true',
+        updateRule: 'deleted_at == null', deleteRule: 'deleted_at == null'},
+]
+```
+
+- **AND only:** another entry can narrow access, never widen it.
+- **A rule an entry leaves out is `null`, and denies that operation** even when the other entries allow it. Set `'true'` for the operations an entry doesn't restrict.
+- The order of the entries doesn't matter, and admin requests skip all of them.
+- Each entry is combined as a whole, so `|` inside one rule can't escape into another (see "Joining rule strings" below).
+
 #### Common Mistakes
 
+- **Joining rule strings.** `base + ' & ' + extra` changes what `base` means when it contains `|`: `a | b & extra` is `a | (b & extra)`, so rows that pass `a` skip `extra`. A rule that is `null` (deny) becomes the text `null`, and `(null) | (x)` allows whatever `x` allows. Add a second `rules` entry instead ([Several rules extensions](#several-rules-extensions)); if you must join strings, bracket every part and handle `null` yourself.
 - **Forgetting `null` denies access.** If you omit a rule, it defaults to `null` (deny all), and a table with no `rules` extension denies everything. This is secure by default, but make sure you set rules for endpoints you want accessible. See [Access Control Defaults](#access-control-defaults).
 - **`'true'` must be a string.** Use `'true'` (string), not `true` (boolean). Boolean `true` won't work.
 - **Rules on create vs read.** Create rules guard whether the insert can happen. List/view rules filter which records are returned — they don't prevent the query, they limit the results (a hidden record is missing from lists, and `view/:id` returns 404).
@@ -909,7 +929,7 @@ Fields with `type: 'file'` keep the file in an R2 bucket and its stored name in 
 
 3. Run `npx wrangler types --env-interface CloudflareBindings`, so that TypeScript knows `c.env.PRIMARY_R2`.
 
-Create the bucket with `npx wrangler r2 bucket create <your-bucket-name>` before the first `deploy --remote`; local development needs nothing more. To upload and download files, see [File Uploads](frontend-guide.md#file-uploads).
+Local development needs nothing more. For `deploy --remote`, either create the bucket yourself (`npx wrangler r2 bucket create <your-bucket-name>`), or set `"bucket_name": "TEENY_AUTO_CREATE"` and the first deploy creates it and writes its name into `wrangler.jsonc`: it asks for a name (with `--yes`, `teenybase-<random>`), and `"TEENY_AUTO_CREATE::my-files"` names it `my-files`. Commit `wrangler.jsonc` afterwards. To upload and download files, see [File Uploads](frontend-guide.md#file-uploads).
 
 The download route (`/api/v1/files/...`) checks no rules: anyone who has a file's link can open it. The stored name has 128 random bits (40 for files stored before 0.1.8), so it can't be guessed. To check access yourself, use `teenyHono`'s `beforeRoute` hook or serve the file from a route of your own.
 

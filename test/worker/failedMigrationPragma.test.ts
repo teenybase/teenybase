@@ -3,7 +3,8 @@ import {expect, test} from 'vitest'
 import {$DatabaseRawImpl, D1Adapter, InternalKV, MigrationHelperRaw} from '../../src/worker'
 
 // D1 rolls a failed migration back, but not its pragmas.
-test('a migration that fails with CHECK constraints switched off leaves them on', async () => {
+// SQLite takes ON, 1, true and yes for a boolean pragma; a hand-written migration may use any of them.
+for (const on of ['ON', '1', 'true', 'yes']) test(`a migration that fails with CHECK constraints switched off (=${on}) leaves them on`, async () => {
     const raw = new $DatabaseRawImpl(new D1Adapter(env.PRIMARY_DB))
     raw.auth.superadmin = true
     const kv = new InternalKV(raw), helper = new MigrationHelperRaw(raw, kv)
@@ -13,7 +14,7 @@ test('a migration that fails with CHECK constraints switched off leaves them on'
     const insert = () => env.PRIMARY_DB.prepare('INSERT INTO fp_items VALUES (-1)').run()
     await expect(insert()).rejects.toThrow(/CHECK constraint failed/)
 
-    const sql = `PRAGMA ignore_check_constraints=ON;\nCREATE TABLE fp_new (a);\nSELECT json('bad');\nPRAGMA ignore_check_constraints=OFF;`
+    const sql = `PRAGMA ignore_check_constraints=${on};\nCREATE TABLE fp_new (a);\nSELECT json('bad');\nPRAGMA ignore_check_constraints=OFF;`
     await expect(helper.apply([{name: '10000_fails.sql', sql}])).rejects.toThrow()
 
     await expect(insert()).rejects.toThrow(/CHECK constraint failed/)

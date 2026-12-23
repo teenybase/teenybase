@@ -23,6 +23,8 @@ export default defineWorkersConfig({
                         RESPOND_WITH_ERRORS: true,
                         ADMIN_SERVICE_TOKEN: "test_admin_service_token",
                         ADMIN_JWT_SECRET: "test_admin_jwt_secret",
+                        // set by `teeny dev` (and the CLI's own local worker); /health returns it as devProject
+                        TEENY_DEV_PROJECT: "test-dev-project",
                     },
                     d1Databases: ["PRIMARY_DB"],
                     r2Buckets: ["PRIMARY_R2"],

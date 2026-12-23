@@ -155,6 +155,21 @@ describe('file fields through an RPC bucket', () => {
         expect(await list.json()).toEqual([])
     })
 
+    it('refuses the same field in another letter case, or sent urlencoded', async () => {
+        const data = new FormData()
+        data.append('@filepayload[file]', new File(['x'], 'lost.txt'))
+        data.append('@jsonPayload', JSON.stringify({values: {path: '/rpc/', name: 'Lost file'}}))
+        const lower = await call('table/files/insert', {method: 'POST', body: data})
+        expect(lower.status).toBe(400)
+        expect((await lower.json() as {message: string}).message).toMatch(/Unknown form field @filepayload\[file\]/)
+        const form = new URLSearchParams({'@filePayload[file]': 'text', '@jsonPayload': JSON.stringify({values: {path: '/rpc/', name: 'Lost file'}})})
+        const urlencoded = await call('table/files/insert', {method: 'POST', body: form})
+        expect(urlencoded.status).toBe(400)
+        expect((await urlencoded.json() as {message: string}).message).toMatch(/Unknown form field @filePayload\[file\]/)
+        const list = await call(`table/files/select?where=${encodeURIComponent(`name == 'Lost file'`)}`)
+        expect(await list.json()).toEqual([])
+    })
+
     it('a failed cleanup does not replace the error that caused it', async () => {
         await controls()._setDeleteFailures(true)
         try {

@@ -96,6 +96,7 @@ Field types, sqlTypes, usages, indexes, FTS, triggers, email, OAuth, actions and
 - **Use the CLI, not wrangler, for deploy, migrations, dev and secrets.** Run `wrangler` directly only for `login`, `whoami` and `tail`.
 - **Never write or edit files in `migrations/`.** They are generated from `teenybase.ts` (and re-synced from the deployed database). Change `teenybase.ts` and run `deploy --local`.
 - **Every table needs a `rules` extension or `public: true`.** Otherwise non-admin requests get 403 and `generate` / `deploy` / `build` fail with `Table "x" has no access rules.` An omitted rule is `null` = denied. `{ name: 'rules' }` alone = admin-only table. `public: true` = anyone can read AND write, and can't be combined with rules.
+- **To add a restriction to a table's rules, add a second `rules` entry** (AND-ed; it can only narrow access; its omitted rules deny). Don't join rule strings: `a | b` + ` & x` means `a | (b & x)` (`teeny-rules` skill).
 - **Rules are strings:** `listRule: 'true'`, not `true`. `==` is SQL `IS` (null-safe), `=` is SQL `=`.
 - **`updateRule` sees the stored row.** Add `new.<col> == <col>` to stop a user changing a column (e.g. handing a post to someone else). Use `==`: with `=` a NULL column never matches.
 - **In `createRule`, an omitted column reads as its `default` (or NULL).**

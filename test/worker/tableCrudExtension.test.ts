@@ -738,6 +738,8 @@ test('health endpoint', async () => {
     // It's populated only in $settings (KV), assigned by MigrationHelperRaw.apply.
     expect(json.version === undefined || typeof json.version === 'number').toBe(true)
     expect(json.status).toBe('ok')
+    // which project folder the dev server runs for: deploy --local / exec --local skip another project's server
+    expect(json.devProject).toBe('test-dev-project')
 })
 
 test('openapi doc endpoint', async () => {
