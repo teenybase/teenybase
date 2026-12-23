@@ -72,7 +72,7 @@ extensions: [{name: 'rules', /* the table's rules */}, {name: 'rules', listRule:
 - **`role`, `email_verified`, `password_salt` are admin-only writes**, so `auth.role == 'admin'` is safe to rely on. `auth.meta` is not protected: if rules read it, add `& new.meta == meta` to the users updateRule and check `meta` in its createRule.
 - **Don't join rule strings** (`base + ' & ' + extra`): with a `|` in `base`, `extra` binds only to its last part, and a `null` rule becomes the text `null`, which `|` turns into "allow". Use a second `rules` entry (AND-ed as a whole, can only narrow access), or bracket every part and handle `null`.
 - **list/view rules filter, they don't fail:** a row the user can't see is simply missing from the result (view returns 404).
-- **`or: 'REPLACE'`** on insert/update (and `/edit/:id?or=INSERT`) is 403 for non-admins unless `deleteRule` is `'true'`; never allowed on auth tables. For "create or update", insert with `or: 'IGNORE'` + a unique index, then update.
+- **`or: 'REPLACE'`** on insert/update (and `/edit/:id?or=INSERT`) is 403 for non-admins unless `deleteRule` is `'true'` (in every `rules` entry of the table); never allowed on auth tables. For "create or update", insert with `or: 'IGNORE'` + a unique index, then update.
 
 After editing rules: `npx teenybase deploy --local --yes`, then test as a logged-out user and as two different users.
 

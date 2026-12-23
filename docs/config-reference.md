@@ -652,7 +652,8 @@ A table can list more than one `rules` extension. Each entry's rules are compile
 ```typescript
 extensions: [
     {name: 'rules', listRule: 'published == true | owner_id == auth.uid', viewRule: 'published == true | owner_id == auth.uid',
-        createRule: 'owner_id == auth.uid', updateRule: 'owner_id == auth.uid', deleteRule: 'owner_id == auth.uid'},
+        createRule: 'auth.uid != null & owner_id == auth.uid', updateRule: 'auth.uid == owner_id & new.owner_id == owner_id',
+        deleteRule: 'auth.uid == owner_id'},
     // added by a soft-delete feature: deleted rows can't be read or changed
     {name: 'rules', listRule: 'deleted_at == null', viewRule: 'deleted_at == null', createRule: 'true',
         updateRule: 'deleted_at == null', deleteRule: 'deleted_at == null'},
@@ -929,7 +930,7 @@ Fields with `type: 'file'` keep the file in an R2 bucket and its stored name in 
 
 3. Run `npx wrangler types --env-interface CloudflareBindings`, so that TypeScript knows `c.env.PRIMARY_R2`.
 
-Local development needs nothing more. For `deploy --remote`, either create the bucket yourself (`npx wrangler r2 bucket create <your-bucket-name>`), or set `"bucket_name": "TEENY_AUTO_CREATE"` and the first deploy creates it and writes its name into `wrangler.jsonc`: it asks for a name (with `--yes`, `teenybase-<random>`), and `"TEENY_AUTO_CREATE::my-files"` names it `my-files`. Commit `wrangler.jsonc` afterwards. To upload and download files, see [File Uploads](frontend-guide.md#file-uploads).
+Create the bucket with `npx wrangler r2 bucket create <your-bucket-name>` before the first `deploy --remote`; local development needs nothing more. To upload and download files, see [File Uploads](frontend-guide.md#file-uploads).
 
 The download route (`/api/v1/files/...`) checks no rules: anyone who has a file's link can open it. The stored name has 128 random bits (40 for files stored before 0.1.8), so it can't be guessed. To check access yourself, use `teenyHono`'s `beforeRoute` hook or serve the file from a route of your own.
 

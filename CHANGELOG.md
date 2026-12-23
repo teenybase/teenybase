@@ -6,17 +6,17 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Breaking
 
-- A form field like `@filePayload[...]` in another letter case (`@filepayload[file]`) is a 400 too. Before, the record was saved without its file, with a 200 (0.1.8 caught only the exact `@filePayload[`).
+- A form field whose name starts with `@filePayload` in any letter case but isn't exactly `@filePayload` (`@filepayload[file]`, `@filePayload0`, `@filePayloads`) is a 400 that says how to send files. Before, the record was saved without its file, with a 200 (0.1.8 caught only `@filePayload[`).
 
 ### Added
 
 - Docs and skills: a table can list several `rules` extensions, and their rules are AND-ed: a second entry adds a restriction without editing the table's rules ([Several rules extensions](docs/config-reference.md#several-rules-extensions)). This already worked; it is now documented and tested. Joining rule strings by hand is listed as a mistake: a `|` or a `null` rule changes what the joined rule means.
-- Docs: an R2 bucket can be created by the first `deploy --remote` with `"bucket_name": "TEENY_AUTO_CREATE"` ([File storage](docs/config-reference.md#file-storage)).
 
 ### Fixed
 
-- A migration that fails after `PRAGMA ignore_check_constraints=1` (or `true`, `yes`) switches CHECK constraints back on. 0.1.8 did this only for `=ON`.
+- A migration that fails after switching CHECK constraints off with any spelling of `PRAGMA ignore_check_constraints` (`=1`, `=true`, `(1)`, …) switches them back on. 0.1.8 did this only for `=ON`.
 
+## 0.1.8 - 2026-12-20
 
 ### Breaking
 
