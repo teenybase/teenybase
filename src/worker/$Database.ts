@@ -78,6 +78,21 @@ export interface SignInEvent<T extends $Env = $Env> {
 /** A sign-in hook: see {@link $Database.onSignIn}. */
 export type SignInHook<T extends $Env = $Env> = (event: SignInEvent<T>) => void | Promise<void>
 
+/** Types a browser shows without running anything from the file. */
+const INERT_FILE_TYPES = /^(image\/(?!svg)|video\/|audio\/|font\/|text\/(plain|csv)$|application\/(pdf|json|zip|octet-stream)$)/
+
+/**
+ * Uploaded files are served from the app's own origin with the type they were uploaded with, so an HTML or SVG file
+ * opened in a browser would be a page of the app: its script could call the API as whoever opened it, an admin
+ * included. The type is final (`nosniff`), and anything that can hold script gets a sandbox: it still displays, in an
+ * origin of its own and without running script.
+ */
+function protectFileHeaders(headers: Headers) {
+    headers.set('X-Content-Type-Options', 'nosniff')
+    const type = (headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
+    if (!INERT_FILE_TYPES.test(type)) headers.set('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:")
+}
+
 export class $Database<T extends $Env = $Env> extends $DatabaseRawImpl/*<T>*/{
     protected readonly tables: Record<string, $Table<T>> = {}
     readonly settings: DatabaseSettings
@@ -1276,6 +1291,7 @@ export class $Database<T extends $Env = $Env> extends $DatabaseRawImpl/*<T>*/{
                 // fills a copy of the Headers and the response goes out without content-type.
                 const headers = new Headers(httpMetaToHeaders(object.httpMetadata));
                 headers.set("etag", object.httpEtag);
+                protectFileHeaders(headers)
                 object.customMetadata && Object.entries(object.customMetadata).map(([k, v]) => headers.set('DDB-'+k, v))
                 return this.c.newResponse(object.body, {headers})
             }},
