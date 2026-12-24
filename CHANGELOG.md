@@ -2,11 +2,15 @@
 
 All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) with the usual 0.x caveat that minor versions may break the API.
 
-## Unreleased
+## 0.1.10 - 2026-12-24
 
 ### Security
 
-- An uploaded HTML, SVG or XML file opened from `/api/v1/files/…` ran as a page of the app: a script in it could call the API as whoever opened the link, including someone signed in to the admin panel. Anyone allowed to upload a file (an avatar, for example) could make such a link. These files are now served sandboxed, so they display but run nothing, and every download is sent with `X-Content-Type-Options: nosniff`. Images, video, audio, PDF and text are unaffected.
+- An uploaded HTML, SVG or XML file opened from `/api/v1/files/…` ran as a page of the app: a script in it could call the API as whoever opened the link, including someone signed in to the admin panel. Anyone allowed to upload a file (an avatar, for example) could make such a link. These files are now served sandboxed, so they display but run nothing, and every download is sent with `X-Content-Type-Options: nosniff`. Images, video, audio, PDF and text aren't sandboxed.
+
+### Breaking
+
+- Every file download (`/api/v1/files/…`) is sent with `X-Content-Type-Options: nosniff`, and a file whose type can hold script (HTML, SVG, XML, or any type not known to be inert) also with `Content-Security-Policy: sandbox`: it still displays, but nothing in it runs. An app that served uploaded HTML pages and relied on their scripts stops working, on purpose. Images (except SVG), video, audio, fonts, PDF, plain text, CSV, JSON, zip and untyped files (served as `application/octet-stream`) aren't sandboxed.
 
 ### Changed
 
