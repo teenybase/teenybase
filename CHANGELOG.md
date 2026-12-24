@@ -10,11 +10,15 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ### Breaking
 
-- Every file download (`/api/v1/files/…`) is sent with `X-Content-Type-Options: nosniff`, and a file whose type can hold script (HTML, SVG, XML, or any type not known to be inert) also with `Content-Security-Policy: sandbox`: it still displays, but nothing in it runs. An app that served uploaded HTML pages and relied on their scripts stops working, on purpose. Images (except SVG), video, audio, fonts, PDF, plain text, CSV, JSON, zip and untyped files (served as `application/octet-stream`) aren't sandboxed.
+- Every file download (`/api/v1/files/…`) is sent with `X-Content-Type-Options: nosniff`, and a file whose type can hold script (HTML, SVG, XML, or any type not known to be inert) also with `Content-Security-Policy: sandbox`: it still displays, but nothing in it runs. An app that served uploaded HTML pages and relied on their scripts stops working, on purpose. A list of types (`image/png, text/html`) is always sandboxed, as browsers use the last one. Images (except SVG), video, audio, fonts, PDF, plain text, CSV, JSON and zip aren't sandboxed; files uploaded without a type are stored as `application/octet-stream` and download. Because of `nosniff`, a file stored with the wrong type stops working where browsers used to guess: an image stored as `text/plain` or JSON no longer shows in an `<img>` on another site, and a script stored without a type no longer loads from `<script src>`.
 
 ### Changed
 
 - Equal values in a statement are bound once (`?1`, `?2`, ...). D1 takes at most 100 bound values, and a rule that names the same value many times used one for each.
+
+### Fixed
+
+- A request or rule that names more than 100 values, of which at most 100 are different, runs. Before, it failed with a 400 (D1 takes at most 100 bound values per statement).
 
 ## 0.1.9 - 2026-12-23
 

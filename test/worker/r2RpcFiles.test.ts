@@ -148,6 +148,9 @@ describe('file fields through an RPC bucket', () => {
     it.each([
         ['a.html', 'text/html', true], ['a.html', 'TEXT/HTML; charset=utf-8', true], ['a.svg', 'image/svg+xml', true],
         ['a.xhtml', 'application/xhtml+xml', true], ['a.xml', 'text/xml', true], ['a', 'made/up', true],
+        // a list of types (browsers use the last), or anything that isn't one plain type, is sandboxed
+        ['a.png', 'image/png, text/html', true], ['a.mp4', 'video/mp4, image/svg+xml', true], ['a.woff', 'font/woff,text/html', true],
+        ['a.png', 'image/png text/html', true], ['a.png', 'image/png;x=1, text/html', true], ['a.png', 'image/png;charset="a,b"', true],
         ['a.png', 'image/png', false], ['a.pdf', 'application/pdf', false], ['a.txt', 'text/plain', false], ['a.mp4', 'video/mp4', false], ['a', '', false],
     ])('serves %s (%s) sandboxed: %s', async (name, type, sandboxed) => {
         const res = await call('table/files/insert', {method: 'POST', body: insertForm({path: '/types/', name}, new File(['x'], name, {type}))})

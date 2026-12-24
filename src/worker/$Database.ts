@@ -78,8 +78,8 @@ export interface SignInEvent<T extends $Env = $Env> {
 /** A sign-in hook: see {@link $Database.onSignIn}. */
 export type SignInHook<T extends $Env = $Env> = (event: SignInEvent<T>) => void | Promise<void>
 
-/** Types a browser shows without running anything from the file. */
-const INERT_FILE_TYPES = /^(image\/(?!svg)|video\/|audio\/|font\/|text\/(plain|csv)$|application\/(pdf|json|zip|octet-stream)$)/
+/** Types a browser shows without running anything from the file: the whole type, one RFC 6838 subtype name. */
+const INERT_FILE_TYPES = /^(image\/(?!svg)[a-z0-9][a-z0-9!#$&^_.+-]*|(video|audio|font)\/[a-z0-9][a-z0-9!#$&^_.+-]*|text\/(plain|csv)|application\/(pdf|json|zip|octet-stream))$/
 
 /**
  * Uploaded files are served from the app's own origin with the type they were uploaded with, so an HTML or SVG file
@@ -89,8 +89,11 @@ const INERT_FILE_TYPES = /^(image\/(?!svg)|video\/|audio\/|font\/|text\/(plain|c
  */
 function protectFileHeaders(headers: Headers) {
     headers.set('X-Content-Type-Options', 'nosniff')
-    const type = (headers.get('content-type') ?? '').split(';')[0].trim().toLowerCase()
-    if (!INERT_FILE_TYPES.test(type)) headers.set('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:")
+    // A list of types (`image/png, text/html`: browsers use the last one) is never inert, nor is anything that isn't
+    // exactly one type from the list above, before its parameters.
+    const raw = headers.get('content-type') ?? ''
+    const type = raw.split(';')[0].trim().toLowerCase()
+    if (raw.includes(',') || !INERT_FILE_TYPES.test(type)) headers.set('Content-Security-Policy', "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src 'self' data:; font-src data:")
 }
 
 export class $Database<T extends $Env = $Env> extends $DatabaseRawImpl/*<T>*/{

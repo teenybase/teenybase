@@ -500,7 +500,7 @@ Files are served at:
 GET /api/v1/files/{table}/{recordId}/{value of the file field}
 ```
 
-The route checks no rules: anyone who has the link can open the file.
+The route checks no rules: anyone who has the link can open the file. Every download is sent with `X-Content-Type-Options: nosniff`, and a file whose type can hold script (HTML, SVG, XML, a list of types, or any type not known to be inert) also with `Content-Security-Policy: sandbox`: it still displays, but nothing in it runs. Images (except SVG), video, audio, fonts, PDF, plain text, CSV, JSON and zip aren't sandboxed.
 
 ```javascript
 // Get the file URL from a record

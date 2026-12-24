@@ -537,7 +537,7 @@ Pick one per table:
 
 #### Expression Syntax
 
-Rules use a JS-like expression language that compiles to **parameterized** SQL WHERE clauses. All string/number literals in expressions become `?` placeholders with bound values, and column names are validated against the table schema. So an expression can never inject SQL, and table rules always apply on top of it. Building an expression from user input still needs quoting: a raw value like `` `email == '${userInput}'` `` can close the string literal and change what the expression means (`x' | email != '` adds an OR branch). Quote values with `JSON.stringify`, which produces a valid string literal for any text: `` where: `email == ${JSON.stringify(userInput)}` ``.
+Rules use a JS-like expression language that compiles to **parameterized** SQL WHERE clauses. All string/number literals in expressions become numbered placeholders (`?1`, `?2`, …; an equal value is bound once) with bound values, and column names are validated against the table schema. So an expression can never inject SQL, and table rules always apply on top of it. Building an expression from user input still needs quoting: a raw value like `` `email == '${userInput}'` `` can close the string literal and change what the expression means (`x' | email != '` adds an OR branch). Quote values with `JSON.stringify`, which produces a valid string literal for any text: `` where: `email == ${JSON.stringify(userInput)}` ``.
 
 String literals can hold text in any script, including combining marks, CJK punctuation and emoji (`name == '文件（一）.glb'`); control characters and invisible format characters (zero-width spaces and joiners, bidi overrides) are rejected with `Invalid expression`. Column and table names stay ASCII (`[a-zA-Z_][a-zA-Z0-9_]*`). The same applies to `where`, `select` and other expressions sent to the CRUD endpoints.
 
@@ -932,7 +932,9 @@ Fields with `type: 'file'` keep the file in an R2 bucket and its stored name in 
 
 Create the bucket with `npx wrangler r2 bucket create <your-bucket-name>` before the first `deploy --remote`; local development needs nothing more. To upload and download files, see [File Uploads](frontend-guide.md#file-uploads).
 
-The download route (`/api/v1/files/...`) checks no rules: anyone who has a file's link can open it. The stored name has 128 random bits (40 for files stored before 0.1.8), so it can't be guessed. To check access yourself, use `teenyHono`'s `beforeRoute` hook or serve the file from a route of your own.
+The download route (`/api/v1/files/...`) checks no rules: anyone who has a file's link can open it. The stored name has 128 random bits (40 for files stored before 0.1.8), so it can't be guessed. To check access yourself, use `teenyHono`'s `beforeRoute` hook or serve the file from a route of your own; a route of your own doesn't get the headers below, so set them yourself.
+
+Every download is sent with `X-Content-Type-Options: nosniff`, and a file whose type can hold script (HTML, SVG, XML, a list of types, or any type not known to be inert) also with `Content-Security-Policy: sandbox`: it still displays, but nothing in it runs. Images (except SVG), video, audio, fonts, PDF, plain text, CSV, JSON and zip aren't sandboxed.
 
 ## Email Configuration
 

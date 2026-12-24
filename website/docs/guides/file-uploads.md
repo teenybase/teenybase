@@ -150,6 +150,8 @@ GET /api/v1/files/{table}/{recordId}/{path}
 
 `path` is the file path stored in the record's field value (e.g. `photos/abc123.jpg`), **not** the field name. You get this value from the record after inserting it.
 
+Every download is sent with `X-Content-Type-Options: nosniff`, and a file whose type can hold script (HTML, SVG, XML, a list of types, or any type not known to be inert) also with `Content-Security-Policy: sandbox`: it still displays, but nothing in it runs. Images (except SVG), video, audio, fonts, PDF, plain text, CSV, JSON and zip aren't sandboxed.
+
 Example:
 
 ```js
