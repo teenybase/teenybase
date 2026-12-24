@@ -2,13 +2,9 @@ import colors from 'picocolors'
 import {ask} from './prompts'
 import path from 'path'
 import fs from 'node:fs'
-import crypto from 'node:crypto'
-import {execFileSync} from 'node:child_process'
+import {createHash} from 'node:crypto'
 import {createLogger, Logger, LogLevel} from './logger'
-// Type-only: wrangler is imported lazily in startLocal(). Loading it registers SIGINT/SIGTERM handlers
-// that call process.exit() right away, so a static import made every command (including `teeny dev`,
-// which relays signals to its wrangler child) exit on a signal without stopping its children.
-import type {Unstable_DevOptions, Unstable_DevWorker} from 'wrangler'
+import type {Unstable_DevOptions} from 'wrangler' // type-only, see platform/localWorker.ts
 import {escapeRegExp, normalizePath, readableRelative, getErrorMessage} from './utils'
 import {loadConfigFromFile, loadWranglerConfigFromFile} from './config'
 import {DatabaseSettings} from '../types/config'
@@ -40,6 +36,9 @@ import {
 } from './utils/wrangler-run'
 import type {TemporaryAccountInfo} from './temporary-account'
 import {resolveDeployAccountId} from './cloudflare-account'
+import {gitListFiles, runSync} from './platform/commands'
+import {LocalWorker, startLocalWorker} from './platform/localWorker'
+import {randomString} from '../security/random'
 
 export const adminTokenKey = 'ADMIN_SERVICE_TOKEN'
 export const apiRouteKey = 'apiRoute'
@@ -49,7 +48,7 @@ export const projectConfigFile = 'infra.jsonc'
 /** Snapshot suffix used by `teeny dev` (see CliContext.createCustomTsconfigForWorker). */
 export const DEV_SERVER_SNAPSHOT = 'dev'
 /** Snapshot suffix of the internal local worker started by deploy/exec --local when no dev server answers. */
-const LOCAL_WORKER_SNAPSHOT = 'local-worker'
+export const LOCAL_WORKER_SNAPSHOT = 'local-worker'
 
 /** Join a base URL and path without mangling the protocol double-slash. */
 function joinUrl(base: string, urlPath: string): string {
@@ -307,7 +306,7 @@ async function createResource(c: CliContext, opts: CreateResourceOpts): Promise<
     if (!name) {
         if (skipConfirmation) {
             if (type === 'r2') {
-                name = `teenybase-${crypto.randomBytes(6).toString('hex')}`
+                name = `teenybase-${randomString(12)}`
             } else {
                 throw new Error(`${typeLabel} name is required. Set database_name in wrangler config or use TEENY_AUTO_CREATE:region:name format.`)
             }
@@ -401,7 +400,7 @@ async function createResource(c: CliContext, opts: CreateResourceOpts): Promise<
 }
 
 export class CliContext{
-    localWorker: Unstable_DevWorker|undefined
+    localWorker: LocalWorker|undefined
     /** `deploy --skip-routes`: deploy the worker without its routes and custom domains (see {@link wranglerDeploy}) */
     skipRoutes = false
     readonly migrationsPath: string
@@ -430,7 +429,7 @@ export class CliContext{
 
     /** Names this project folder to its own dev server (a hash, as the health route is public). See {@link fetchWorker}. */
     get devProject(){
-        return crypto.createHash('sha256').update(fs.realpathSync(this.root)).digest('hex').slice(0, 16)
+        return createHash('sha256').update(fs.realpathSync(this.root)).digest('hex').slice(0, 16)
     }
 
     /** Set by `--temporary` once the temporary account is known (see prepareTemporaryAccount). */
@@ -471,7 +470,7 @@ export class CliContext{
         try {
             const [cmd, argv] = this.wranglerCommand(['deploy', this.wranglerConfigFlag, '--dry-run', ...flags, `--outdir=${_outDir}`, `--tsconfig=${this.createCustomTsconfigForWorker(config, 'bl')}`])
             // todo switch to spawn so cleanup (removeCustomTsconfig) runs even if process is killed
-            execFileSync(cmd, argv, {cwd: this.root, stdio: ['inherit', 'pipe', 'pipe']})
+            runSync(cmd, argv, this.root)
             return true
         }catch (e: any) {
             const err = ''+ e.stderr
@@ -521,7 +520,7 @@ export class CliContext{
      * migrations succeed. Only read when the worker starts.
      */
     localWorkerSettings: DatabaseSettings | undefined
-    private _startingPromise: Promise<Unstable_DevWorker>|undefined
+    private _startingPromise: Promise<LocalWorker|undefined>|undefined
     async startLocal(){
         if(this.localWorker) return this.localWorker
         if(this._startingPromise) return await this._startingPromise
@@ -529,28 +528,10 @@ export class CliContext{
         if(!localConfig){
             throw new Error(`No local config found in ${readableRelative(path.join(this.localPersistPath, 'config.json'))}. Starting local worker without persistence. Run "teeny deploy --local" to generate the local config.`)
         }
-        const built = this.buildLocal(localConfig, undefined, false, false, true)
-        if(!built){
-            throw new Error('Unable to build and connect to local worker. Run "teeny dev --local" to check the errors.')
-        }
-
-        if(this.options.local) this.logger.info('Setting up local database...')
-        const entrypoint = path.resolve(this.root, this.wranglerConfig.config.config.main)
-        this._startingPromise = this.options.local ? import('wrangler').then(({unstable_dev}) => unstable_dev(entrypoint, {
-            config: this.wranglerConfig.config.path,
-            port: this.devServerPort,
-            local: true,
-            bundle: true,
-            persistTo: this.localPersistPath,
-            logLevel: this.devServerLogLevel,
-            // like `teeny dev`, so another project's CLI run at the same time doesn't use this server
-            vars: {TEENY_DEV_PROJECT: this.devProject},
-            experimental: {
-                disableExperimentalWarning: true,
-            },
-            // @ts-expect-error types are wrong
-            tsconfig: this.createCustomTsconfigForWorker(localConfig, LOCAL_WORKER_SNAPSHOT),
-        })) : undefined
+        this._startingPromise = startLocalWorker(this, localConfig).catch(e => {
+            this._startingPromise = undefined // the next call tries again
+            throw e
+        })
         this.localWorker = await this._startingPromise
         if(this.localWorker) this.logger.debug('Local worker started')
         return this.localWorker
@@ -559,8 +540,7 @@ export class CliContext{
         const w = await this.startLocal()
         if(!w) throw new Error('Unable to start local worker')
         this.logger.debug(`Fetching ${input}`)
-        // @ts-expect-error check in next version, type mismatch between undici and cloudflare workers, but should be compatible
-        return await w.fetch(input, init as any) as any
+        return await w.fetch(input as any, init as any) as any
     }
     /** see {@link fetchWorker} */
     warnedUnknownServer = false
@@ -1077,7 +1057,7 @@ export function gitTrackedFiles(root: string, dir: string, names: string[]): {tr
     const rel = path.relative(root, dir).split(path.sep).join('/') || '.'
     let out: string
     try {
-        out = execFileSync('git', ['ls-files', '-z', '--', rel], {cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']})
+        out = gitListFiles(root, rel)
     } catch (e: any) {
         return {error: e?.stderr?.toString().trim() || e?.message || String(e)}
     }
@@ -1501,7 +1481,7 @@ export function localPersistDeploy(lastConfig: Partial<DatabaseSettings>|undefin
 
 /** Write via a temp file + rename so readers never see a partially written file. */
 function writeFileAtomic(filePath: string, content: string) {
-    const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`
+    const tmpPath = `${filePath}.${process.pid}.${randomString(8)}.tmp`
     fs.writeFileSync(tmpPath, content)
     try {
         fs.renameSync(tmpPath, filePath)
@@ -1777,7 +1757,7 @@ export async function migrateAndDeploy(c: CliContext, clean: boolean, doMigrate:
                             }
                             try {
                                 for (const name of toGenerate) {
-                                    const value = crypto.randomBytes(32).toString('hex')
+                                    const value = randomString(64)
                                     appendOrUpdateProdVars(c.root, name, value)
                                 }
                                 c.logger.info(`Generated ${toGenerate.length} secret(s) in ${prodVars}: ${toGenerate.join(', ')}`)

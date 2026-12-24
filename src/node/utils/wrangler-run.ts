@@ -2,7 +2,7 @@ import {spawn} from 'node:child_process'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import crypto from 'node:crypto'
+import {randomString} from '../../security/random'
 import type {Logger} from '../logger'
 import {resolveWranglerPackage} from './wrangler-bin'
 
@@ -282,7 +282,7 @@ function describeFailure(args: string[], code: number | null, output: string): s
  * `d1 create`): the real config can hold TEENY_AUTO_CREATE placeholders that wrangler rejects.
  */
 export async function withMinimalWranglerConfig<T>(realConfig: any, fn: (configPath: string) => Promise<T>): Promise<T> {
-    const tempConfigPath = path.join(os.tmpdir(), `teeny-wrangler-${process.pid}-${crypto.randomBytes(4).toString('hex')}.json`)
+    const tempConfigPath = path.join(os.tmpdir(), `teeny-wrangler-${process.pid}-${randomString(8)}.json`)
     const tempConfig: Record<string, any> = {name: realConfig?.name || 'teeny-temp'}
     if (realConfig?.account_id) tempConfig.account_id = realConfig.account_id
     fs.writeFileSync(tempConfigPath, JSON.stringify(tempConfig))
