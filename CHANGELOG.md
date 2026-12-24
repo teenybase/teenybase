@@ -2,6 +2,12 @@
 
 All notable changes to the `teenybase` npm package. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow [semver](https://semver.org/) with the usual 0.x caveat that minor versions may break the API.
 
+## Unreleased
+
+### Changed
+
+- Equal values in a statement are bound once (`?1`, `?2`, ...). D1 takes at most 100 bound values, and a rule that names the same value many times used one for each.
+
 ## 0.1.9 - 2026-12-23
 
 ### Breaking
