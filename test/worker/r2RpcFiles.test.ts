@@ -144,6 +144,19 @@ describe('file fields through an RPC bucket', () => {
         expect(download.headers.get('cache-control')).toBe('public, max-age=31536000')
     })
 
+    // opened in a browser, a file that can hold script must not run as a page of the app
+    it.each([
+        ['a.html', 'text/html', true], ['a.html', 'TEXT/HTML; charset=utf-8', true], ['a.svg', 'image/svg+xml', true],
+        ['a.xhtml', 'application/xhtml+xml', true], ['a.xml', 'text/xml', true], ['a', 'made/up', true],
+        ['a.png', 'image/png', false], ['a.pdf', 'application/pdf', false], ['a.txt', 'text/plain', false], ['a.mp4', 'video/mp4', false], ['a', '', false],
+    ])('serves %s (%s) sandboxed: %s', async (name, type, sandboxed) => {
+        const res = await call('table/files/insert', {method: 'POST', body: insertForm({path: '/types/', name}, new File(['x'], name, {type}))})
+        const [row] = await res.json() as {id: string, file: string}[]
+        const {headers} = await call(`files/files/${row.id}/${row.file}`)
+        expect(headers.get('x-content-type-options')).toBe('nosniff')
+        expect(headers.get('content-security-policy')?.startsWith('sandbox;') ?? false).toBe(sandboxed)
+    })
+
     it('refuses a file under a form field it would ignore, and saves nothing', async () => {
         const data = new FormData()
         data.append('@filePayload[file]', new File(['x'], 'lost.txt'))

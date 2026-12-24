@@ -4,6 +4,10 @@ All notable changes to the `teenybase` npm package. The format follows [Keep a C
 
 ## Unreleased
 
+### Security
+
+- An uploaded HTML, SVG or XML file opened from `/api/v1/files/…` ran as a page of the app: a script in it could call the API as whoever opened the link, including someone signed in to the admin panel. Anyone allowed to upload a file (an avatar, for example) could make such a link. These files are now served sandboxed, so they display but run nothing, and every download is sent with `X-Content-Type-Options: nosniff`. Images, video, audio, PDF and text are unaffected.
+
 ### Changed
 
 - Equal values in a statement are bound once (`?1`, `?2`, ...). D1 takes at most 100 bound values, and a rule that names the same value many times used one for each.
